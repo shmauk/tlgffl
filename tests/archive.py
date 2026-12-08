@@ -206,3 +206,10 @@ def write_keepers(data: Path, rows):
 def write_division_lineages(data: Path, rows):
     """The hand-kept division lineages: (season, division, lineage)."""
     write_csv(data / "division_lineages.csv", ["season", "division", "lineage"], rows)
+
+
+def write_nfl_drafts(data: Path, rows):
+    """The NFL.com-era drafts (#38): (season, pick, round, draft slot, slot's
+    franchise, franchise that picked, NFL player id, name, position)."""
+    write_csv(data / "nfl_drafts.csv", ["season", "pick_no", "round", "draft_slot", "slot_franchise_id",
+                                        "franchise_id", "nfl_player_id", "name", "position"], rows)

@@ -90,11 +90,14 @@ export type QueryNote =
   | { kind: 'lineups' }
   /** The query's seasons all come before lineups do: there is nothing to show. */
   | { kind: 'beforeLineups'; firstSeason: number | null }
-  /** Draft picks are only known from this season (null: no draft yet). */
-  | { kind: 'drafts'; firstSeason: number | null }
+  /**
+   * Draft picks are known from firstSeason (null: no draft yet), keepers from
+   * keepersFrom, and pick value from valueFrom, when lineups begin (#38).
+   */
+  | { kind: 'drafts'; firstSeason: number | null; keepersFrom: number | null; valueFrom: number | null }
   /** The query's seasons all come before the first draft: there is nothing to show. */
   | { kind: 'beforeDrafts'; firstSeason: number | null }
-  /** Seasons in the query whose keepers aren't recorded: their keepers count as drafted. */
+  /** Seasons in the query, from keepersFrom on, whose keepers aren't recorded: their keepers count as drafted. */
   | { kind: 'keepersUnrecorded'; seasons: number[] };
 
 export interface QueryResult {
@@ -189,10 +192,19 @@ export function runQuery(db: Db, q: Query): QueryResult {
   if (q.subject === 'pick') {
     const drafted = db.all('select distinct season, kept is null as unrecorded from draft_picks order by season');
     const first = drafted[0]?.season ?? null;
-    const notes: QueryNote[] = [{ kind: 'drafts', firstSeason: first }];
+    const keepersFrom = drafted.find((d) => !d.unrecorded)?.season ?? null;
+    const valueFrom = (db.all('select min(season) as s from lineups')[0] as any)?.s ?? null;
+    const notes: QueryNote[] = [{ kind: 'drafts', firstSeason: first, keepersFrom, valueFrom }];
     if ([...seasons].every((y) => first == null || y < first)) return { rows: [], notes: [{ kind: 'beforeDrafts', firstSeason: first }] };
     if (!drafted.some((d) => seasons.has(d.season))) return { rows: [], notes };
-    const unrecorded = [...new Set(drafted.filter((d) => d.unrecorded && seasons.has(d.season)).map((d) => d.season as number))];
+    // Before keepersFrom nobody recorded keepers: the drafts note says so once, rather than season by season.
+    const unrecorded = [
+      ...new Set(
+        drafted
+          .filter((d) => d.unrecorded && seasons.has(d.season) && (keepersFrom == null || d.season >= keepersFrom))
+          .map((d) => d.season as number),
+      ),
+    ];
     if (unrecorded.length) notes.push({ kind: 'keepersUnrecorded', seasons: unrecorded });
     return { rows: sortRows(pickRows(db, { ...q, view: viewOf(q) }, seasons, named), q), notes };
   }

@@ -47,7 +47,7 @@ const lastNfl = years.filter((s) => s.era === 'nfl.com').at(-1)?.year;
           <legend>Subject</legend>
           <label><input type="radio" name="subject" value="franchise" checked /> Franchises</label>
           <label><input type="radio" name="subject" value="player" /> NFL players <small>(2025 on)</small></label>
-          <label><input type="radio" name="subject" value="pick" /> Draft picks <small>(drafts from {firstDraft ?? 'the first Sleeper draft'})</small></label>
+          <label><input type="radio" name="subject" value="pick" /> Draft picks <small>(drafts from {firstDraft ?? 'the first recorded draft'})</small></label>
         </fieldset>
         <fieldset>
           <legend>View</legend>

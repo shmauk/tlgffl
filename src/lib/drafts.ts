@@ -18,6 +18,11 @@ export function draftSeasons(db: Db): DraftSeason[] {
     .map((r: any) => ({ season: r.season, keepersRecorded: !!r.recorded }));
 }
 
+/** The first season whose keepers are recorded (#38: 2021), or null. Before it nobody recorded them. */
+export function keepersFrom(db: Db): number | null {
+  return (db.all('select min(season) as s from draft_picks where kept is not null')[0] as any)?.s ?? null;
+}
+
 /** The largest round and overall pick any draft has, and the first draft's season. */
 export function draftSize(db: Db): { lastRound: number; lastPick: number; firstSeason: number | null } {
   const r = db.all('select max(round) as rd, max(pick_no) as pk, min(season) as s from draft_picks')[0] as any;
