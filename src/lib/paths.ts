@@ -39,7 +39,7 @@ export function pathsToFruition(
   input: SeedingInput,
   franchise: FranchiseId,
   bracket: BracketKey,
-  maxExtra = 2,
+  maxExtra = 3,
 ): PathBranch[] | null {
   const odds = bracketOddsGiven(input, new Map());
   if (!odds) return null;

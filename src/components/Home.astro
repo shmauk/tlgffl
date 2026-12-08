@@ -71,7 +71,7 @@ const lockedIn = Object.fromEntries((data.picture ?? []).map((l) => [l.franchise
 
 {
   data.picture && (
-    <Row label="Playoff picture" sub="Seeds as they stand">
+    <Row id="playoff-picture" label="Playoff picture" sub="Seeds as they stand">
       <table class="t">
         <thead>
           <tr><th class="num">Seed</th><th class="num">Locked in %</th><th>Franchise</th><th class="num">W-L-T</th><th class="num">Breakdown %</th><th>Bracket</th></tr>
@@ -105,7 +105,7 @@ const lockedIn = Object.fromEntries((data.picture ?? []).map((l) => [l.franchise
       {
         data.grid && (
           <>
-            <h3>Clinch grid</h3>
+            <h3 id="clinch-grid">Clinch grid</h3>
             <table class="t cg">
               <thead>
                 <tr>
@@ -187,7 +187,7 @@ const lockedIn = Object.fromEntries((data.picture ?? []).map((l) => [l.franchise
 
 {
   data.preview && data.preview.length > 0 && (
-    <Row label="Projected brackets" sub="First round, if the season ended today">
+    <Row id="projected-brackets" label="Projected brackets" sub="First round, if the season ended today">
       <BracketPreview brackets={data.preview} names={data.names} locked={lockedIn} />
       <Notes
         notes={[

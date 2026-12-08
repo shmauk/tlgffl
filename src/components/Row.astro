@@ -5,11 +5,13 @@
 interface Props {
   label: string;
   sub?: string;
+  /** Anchors the section for a deep link (e.g. "#playoff-picture"). */
+  id?: string;
 }
-const { label, sub } = Astro.props;
+const { label, sub, id } = Astro.props;
 ---
 
-<section class="row">
+<section class="row" id={id}>
   <h2 class="lab">{label}{sub && <small>{sub}</small>}</h2>
   <div class="con">
     <slot />
