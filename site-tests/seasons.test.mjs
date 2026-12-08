@@ -158,15 +158,19 @@ test('the 2025 weekly results grid runs from week 1 to week 17', () => {
 // The draft (#37): keepers once recorded, and the draft board in Statsguru.
 test('each season with a draft links its board and lists keepers or says they are not yet recorded', () => {
   const drafts = db.prepare('select season, max(kept is not null) as recorded from draft_picks group by season').all();
+  const first = db.prepare('select min(season) as s from draft_picks').get().s;
+  const keepersFrom = db.prepare('select min(season) as s from draft_picks where kept is not null').get().s;
   assert.ok(drafts.some((d) => d.season === 2025));
   for (const { season, recorded } of drafts) {
     const html = section(page(season), 'Draft');
     assert.ok(html.includes(`href="/statsguru/?sub=pick&s=${season}"`), String(season));
-    if (!recorded) assert.match(html, /Keepers not yet recorded for this season/, String(season));
+    if (!recorded) assert.match(html, season < keepersFrom ? new RegExp(`Keepers aren't known before ${keepersFrom}`)
+      : /Keepers not yet recorded for this season/, String(season));
     for (const k of db.prepare('select nfl_player_id as id from draft_picks where season = ? and kept = 1').all(season))
       assert.ok(html.includes(`p=${k.id}"`), `${season} keeper ${k.id}`);
   }
-  for (const year of NFL_SEASONS) assert.match(section(page(year), 'Draft'), /drafts from 2025/, String(year));
+  for (const year of NFL_SEASONS.filter((y) => y < first))
+    assert.match(section(page(year), 'Draft'), new RegExp(`drafts from ${first}`), String(year));
 });
 
 // Games left out of the records (data/record_exclusions.csv) are left out of the season's highs and lows.

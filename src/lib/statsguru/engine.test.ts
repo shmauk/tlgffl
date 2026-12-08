@@ -295,7 +295,7 @@ const PUFFINS = 3;
 const BEARNAISE = 10;
 const CHASE = '7564';
 
-describe('the draft-picks subject (drafts from 2025)', () => {
+describe('the draft-picks subject (drafts from 2017, keepers from 2021)', () => {
   const picks = (patch: Partial<Query>) => run({ subject: 'pick', view: 'list', seasons: [2025], ...patch }).rows as PickRow[];
 
   test('the pick list, in draft order, with whose slot each pick was', () => {
@@ -342,7 +342,7 @@ describe('the draft-picks subject (drafts from 2025)', () => {
 
   test("a season's kept picks are told from drafted ones once its keepers are recorded", () => {
     const { notes } = run({ subject: 'pick', seasons: [2025] });
-    expect(notes).toContainEqual({ kind: 'drafts', firstSeason: 2025 });
+    expect(notes).toContainEqual({ kind: 'drafts', firstSeason: 2017, keepersFrom: 2021, valueFrom: 2025 });
     // data/keepers.csv records 2025's ten keepers (#42).
     expect(notes).not.toContainEqual(expect.objectContaining({ kind: 'keepersUnrecorded' }));
     const kept = picks({ kept: 'kept' });
@@ -350,12 +350,29 @@ describe('the draft-picks subject (drafts from 2025)', () => {
     expect(kept.find((r) => r.franchise.id === PUFFINS)).toMatchObject({ round: 5, player: { name: 'Brian Thomas Jr.' } });
   });
 
-  test('an NFL.com-era scope has no picks, and explains why', () => {
-    const before = { rows: [], notes: [{ kind: 'beforeDrafts', firstSeason: 2025 }] };
+  test('a scope before the first draft has no picks, and explains why', () => {
+    const before = { rows: [], notes: [{ kind: 'beforeDrafts', firstSeason: 2017 }] };
     expect(run({ subject: 'pick', seasons: [2015] })).toEqual(before);
-    // The seasons searched decide it, however they were chosen.
-    expect(run({ subject: 'pick', era: 'nfl.com' })).toEqual(before);
+    // The seasons searched decide it, however they were chosen: 12 teams was 2013-14.
     expect(run({ subject: 'pick', size: 12 })).toEqual(before);
+  });
+
+  test("the NFL.com era's drafts come from the league's draft boards (#38)", () => {
+    const { rows, notes } = run({ subject: 'pick', view: 'list', era: 'nfl.com' });
+    expect(rows).toHaveLength(1784);
+    expect(rows[0]).toMatchObject({
+      season: 2017, pick: 1, round: 1, franchise: { id: 14 }, slotFranchise: { id: 14 },
+      player: { id: '536', name: 'Antonio Brown', position: 'WR' }, kept: null,
+    });
+    // Keepers are recorded from 2021, and before 2021 nobody recorded them, so no season is unrecorded.
+    expect(notes.find((n) => n.kind === 'keepersUnrecorded')).toBeUndefined();
+    expect(picks({ seasons: [2024], kept: 'kept' }).find((r) => r.franchise.id === 2)).toMatchObject({
+      round: 2, player: { name: 'Jonathan Taylor' },
+    });
+    expect(picks({ seasons: [2021], kept: 'kept' })).toHaveLength(12);
+    expect(picks({ seasons: [2023], kept: 'kept' }).find((r) => r.franchise.id === 8)).toMatchObject({
+      round: 3, player: { name: 'Amon-Ra St. Brown' },
+    });
   });
 
   test('the NFL-player subject counts drafted and kept', () => {

@@ -16,6 +16,7 @@ from pathlib import Path
 from recordbook import build as buildlib
 from recordbook import formats as formatfile
 from recordbook import franchises as franchiselib
+from recordbook import nfl_drafts as nfldraftlib
 from recordbook import sleeper as sleeperlib
 
 
@@ -160,6 +161,12 @@ SCHEMAS = {
         {"season": whole_number, "franchise_id": whole_number, "nfl_player_id": required,
          "round": whole_number},
         key=lambda row: f"{row['season']} franchise {row['franchise_id']} NFL player {row['nfl_player_id']}"),
+    # The NFL.com-era drafts (#38), converted once from the league's draft
+    # boards; check_nfl_drafts checks them against the seasons played.
+    "nfl_drafts.csv": Table(
+        {"season": whole_number, "pick_no": whole_number, "round": whole_number,
+         "draft_slot": whole_number, "slot_franchise_id": whole_number, "franchise_id": whole_number,
+         "nfl_player_id": required, "name": required, "position": text}),
     # Each season's divisions and their lineage (#32); the build checks they
     # match the divisions played and keep within one realignment.
     "division_lineages.csv": Table(
@@ -220,14 +227,21 @@ def validate(data):
     for name, table in SCHEMAS.items():
         if table.franchises and (data / name).exists():
             problems += check_franchise_names(name, table, data / name, registry)
-    return problems + check_keepers(data, registry, formats)
+    return problems + check_nfl_drafts(data, registry, nfl, sleeper) + check_keepers(data, registry, formats)
+
+
+def check_nfl_drafts(data, registry, nfl, sleeper):
+    path = data / nfldraftlib.FILE
+    if not path.exists():
+        return []
+    return nfldraftlib.check(read_rows(path)[1], registry.played, buildlib.team_counts(nfl, sleeper), set(sleeper))
 
 
 def check_keepers(data, registry, formats):
-    """Each keeper's franchise id must exist and, in a season with a Sleeper
-    draft snapshot, be the franchise that took the NFL player with the pick
-    of the round it cost. Elsewhere the NFL player must be a Sleeper id some
-    snapshot knows."""
+    """Each keeper's franchise id must exist and, in a season with a draft
+    (a Sleeper snapshot, or data/nfl_drafts.csv for the NFL.com era), be the
+    franchise that took the NFL player with the pick of the round it cost.
+    Elsewhere the NFL player must be a Sleeper id some snapshot knows."""
     path = data / "keepers.csv"
     if not path.exists():
         return []
@@ -235,8 +249,12 @@ def check_keepers(data, registry, formats):
     sleeper = data / "sleeper"
     drafts = {}
     for f in sorted(sleeper.glob("*-draft_picks.json")):
-        drafts[int(f.name[:4])] = {(p["roster_id"], p["player_id"]): p["round"]
+        drafts[int(f.name[:4])] = {(registry.roster(p["roster_id"]), p["player_id"]): p["round"]
                                    for p in json.loads(f.read_text(encoding="utf-8")) if p.get("player_id")}
+    nfl_drafts = data / nfldraftlib.FILE
+    if nfl_drafts.exists():
+        for season, _, rnd, _, _, fid, pid in nfldraftlib.picks(row for _, row in read_rows(nfl_drafts)[1]):
+            drafts.setdefault(season, {})[(fid, pid)] = rnd
     keeperless = {y for y, f in formats.items() if not f.keepers}
     known = None
     problems = []
@@ -248,7 +266,7 @@ def check_keepers(data, registry, formats):
         elif fid not in franchises:
             problems.append(f"{where}: franchise_id {fid} is not a franchise id in data/franchises.csv")
         elif season in drafts:
-            taken = {registry.roster(r): n for (r, p), n in drafts[season].items() if p == pid}
+            taken = {f: n for (f, p), n in drafts[season].items() if p == pid}
             if fid not in taken:
                 problems.append(f"{where}: franchise {fid} made no pick of NFL player {pid} in the {season} draft "
                                 "(a keeper takes the pick of the round it cost)")

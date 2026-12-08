@@ -68,6 +68,18 @@ const MARKERS = {
   '§': "Games with no score can't be checked against a week, opposition or result filter, so they are left out, never estimated.",
   '¶': 'Lineups and NFL players are only known from 2025 (the Sleeper era): earlier seasons contribute nothing.',
 } as const;
+/** Where the draft data starts (#38): "Drafts from 2017, keepers from 2021", and what value counts. */
+function draftsNote(n: { firstSeason: number | null; keepersFrom: number | null; valueFrom: number | null }): string {
+  const from = [`Drafts from ${n.firstSeason ?? 'the first recorded draft'}`, n.keepersFrom != null ? `keepers from ${n.keepersFrom}` : '']
+    .filter(Boolean)
+    .join(', ');
+  const before =
+    n.valueFrom != null && n.firstSeason != null && n.valueFrom > n.firstSeason
+      ? ` Lineups are only known from ${n.valueFrom}, so earlier picks have no value.`
+      : '';
+  return `${from}. Value: ${VALUE}${before}`;
+}
+
 /** Pick value, in words. */
 const VALUE = "The points the NFL player went on to score in the picking franchise's starting lineups that season.";
 type Glyph = keyof typeof MARKERS;
@@ -147,7 +159,7 @@ export function renderResults(result: QueryResult, q: Query): string {
   }
   const drafts = result.notes.find((n) => n.kind === 'beforeDrafts');
   if (drafts)
-    return `<p class="sub">Draft picks are only known from the Sleeper era: drafts from ${drafts.firstSeason ?? 'the first Sleeper draft'}. Choose a season from ${drafts.firstSeason ?? 'then'} on.</p>`;
+    return `<p class="sub">Draft picks are only known from ${drafts.firstSeason ?? 'the first recorded draft'}. Choose a season from ${drafts.firstSeason ?? 'then'} on.</p>`;
   const cols = columnsOf(q);
   const sort = sortOf(q);
   const head = cols
@@ -224,7 +236,7 @@ export function renderResults(result: QueryResult, q: Query): string {
         : n.kind === 'mixed'
           ? [['', "The Shit Bowl and the Mediocre Bowl are counted together: the data doesn't separate them."]]
           : n.kind === 'drafts'
-            ? [['', `Draft picks are only known from the Sleeper era: drafts from ${n.firstSeason ?? 'the first Sleeper draft'}. Value: ${VALUE}`]]
+            ? [['', draftsNote(n)]]
             : n.kind === 'keepersUnrecorded'
               ? [['', `Keepers not yet recorded for ${n.seasons.join(', ')}: their keepers can't be told from drafted NFL players, so they count as drafted.`]]
               : [],

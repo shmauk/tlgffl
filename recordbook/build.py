@@ -27,6 +27,7 @@ from recordbook import profiles
 from recordbook import records
 from recordbook import season_records
 from recordbook import season_sets
+from recordbook import nfl_drafts as nfldraftlib
 from recordbook import sleeper as sleeperlib
 
 LEAGUE = "1078038"
@@ -551,6 +552,10 @@ def build(data, out, today=None):
     excluded = {gid for gid, _, _ in exclusions}
     highs_lows = [(season, measure, i + 1, fid, value)
                   for season, measure, i, fid, value in gamelog.highs_and_lows(games, {i - 1 for i in excluded})]
+    # The NFL.com-era drafts (#38) sit beside the Sleeper drafts in
+    # draft_picks; awards still read the Sleeper era's alone.
+    nfl_draft_rows = read_optional_csv(data / nfldraftlib.FILE)
+    nfl_picks = nfldraftlib.picks(nfl_draft_rows)
     keepers = read_keepers(read_optional_csv(data / "keepers.csv"))
     # A season played without keepers has them all recorded: there are none.
     keepers |= {y: set() for y, f in formats.items() if not f.keepers}
@@ -605,9 +610,9 @@ def build(data, out, today=None):
         con.executemany("insert into upcoming_bracket_pairings values (?, ?, ?, ?, ?, ?)", upcoming_brackets)
         con.executemany("insert into scissors_paper_rock values (?, ?, ?, ?)", rulings)
         con.executemany("insert into nfl_players values (?, ?, ?, ?)",
-                        sleeperlib.nfl_players(data / "sleeper", lineups))
+                        nfl_players(data, lineups, nfl_draft_rows))
         con.executemany("insert into draft_picks values (?, ?, ?, ?, ?, ?, ?, ?)",
-                        [(*p, kept(keepers, p)) for p in picks])
+                        [(*p, kept(keepers, p)) for p in nfl_picks + picks])
         for table, rows in moves.items():
             if rows:
                 con.executemany(f"insert into {table} values ({', '.join('?' * len(rows[0]))})", rows)
@@ -696,6 +701,16 @@ def write_lineup_records(con, lineups, games, names, completed):
 
 def read_optional_csv(path):
     return read_csv(path) if path.exists() else []
+
+
+def nfl_players(data, lineups, nfl_draft_rows):
+    """nfl_players rows: Sleeper's (sleeper.nfl_players), and the NFL.com-era
+    drafts' players no Sleeper snapshot knows, with the name and position the
+    drafts give them and no NFL team."""
+    rows = sleeperlib.nfl_players(data / "sleeper", lineups)
+    known = {pid for pid, *_ in rows}
+    drafted = nfldraftlib.players(nfl_draft_rows)
+    return sorted(rows + [(pid, p["name"], p["pos"], None) for pid, p in drafted.items() if pid not in known])
 
 
 def read_keepers(rows):

@@ -264,3 +264,12 @@ def test_both_sleeper_drafts_have_every_pick_and_their_traded_picks(db):
                       "where season in (2025, 2026) group by season").fetchall() == [(2025, 224, 44), (2026, 224, 4)]
     assert db.execute("select count(*) from draft_picks d join nfl_players p on p.id = d.nfl_player_id "
                       "where p.name is null").fetchone() == (0,)
+
+
+def test_the_nfl_com_era_drafts_come_from_the_league_draft_boards(db):
+    # #38: 16 slots x 14 rounds from 2017, less the picks the boards leave
+    # blank (data/nfl_drafts.csv says which). Keepers are recorded from 2021.
+    assert db.execute("select season, count(*), sum(kept) from draft_picks where season < 2025 "
+                      "group by season").fetchall() == [
+        (2017, 219, None), (2018, 224, None), (2019, 222, None), (2020, 224, None),
+        (2021, 224, 12), (2022, 224, 11), (2023, 223, 10), (2024, 224, 12)]

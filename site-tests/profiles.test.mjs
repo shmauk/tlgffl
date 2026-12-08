@@ -147,7 +147,9 @@ test('no manager is named on a profile or pair page', () => {
 // Section 10 (#37): the Sleeper era's most-started NFL players, drafts and keepers.
 test('profile section 10 renders for every franchise active in the Sleeper era', () => {
   const sleeper = db.prepare("select year from seasons where era = 'sleeper'").all().map((r) => r.year);
-  const unrecorded = db.prepare('select distinct season from draft_picks where kept is null order by season').all().map((r) => r.season);
+  // The section covers Sleeper drafts only; NFL.com-era picks are in Statsguru.
+  const unrecorded = db.prepare('select distinct season from draft_picks where kept is null order by season').all()
+    .map((r) => r.season).filter((y) => sleeper.includes(y));
   for (const f of franchises) {
     const { first_season: first, last_season: last } = db
       .prepare('select first_season, last_season from franchises where id = ?').get(f.id);
@@ -160,7 +162,8 @@ test('profile section 10 renders for every franchise active in the Sleeper era',
     assert.match(html, new RegExp(`href="/statsguru/\\?f=${f.id}&s=[^"]*&view=pos"`), `franchise ${f.id} by position`);
     assert.ok(html.includes(`href="/statsguru/?sub=pick&f=${f.id}"`), `franchise ${f.id} draft picks`);
     for (const { season, n } of db
-      .prepare('select season, count(*) as n from draft_picks where franchise_id = ? group by season').all(f.id)) {
+      .prepare('select season, count(*) as n from draft_picks where franchise_id = ? group by season').all(f.id)
+      .filter((d) => sleeper.includes(d.season))) {
       const table = html.slice(html.indexOf(`/seasons/${season}/">${season}</a> draft`));
       const body = table.slice(0, table.indexOf('</table>'));
       assert.equal([...body.matchAll(/<a class="pl"/g)].length, n, `franchise ${f.id} ${season} picks`);

@@ -37,7 +37,7 @@ import { checkSleeperSeeds, seasonPicture } from '../../lib/seeding-db';
 import { predictorSeason } from '../../lib/predictor-db';
 import { AWARDS_URL, predictorUrl } from '../../lib/urls';
 import NflPlayerLink from '../../components/NflPlayerLink.astro';
-import { draftSeasons, draftSize, seasonKeepers } from '../../lib/drafts';
+import { draftSeasons, draftSize, keepersFrom, seasonKeepers } from '../../lib/drafts';
 import { open } from '../../lib/database';
 
 export function getStaticPaths() {
@@ -68,6 +68,7 @@ const predictor = predictorSeason(db) === year;
 const draft = draftSeasons(db).find((d) => d.season === year);
 const firstDraft = draftSize(db).firstSeason;
 const keepers = seasonKeepers(db, year);
+const firstKeepers = keepersFrom(db);
 // A Sleeper season before its first final week has no games: say so rather than show empty results.
 const sleeperPending = !nfl && games.length === 0 ? "This season's Sleeper games are still to come." : '';
 // The current season while it is being played (#35): through its latest final week, with the
@@ -466,11 +467,20 @@ const opponent = (g: Game, id: number) => (g.home.id === id ? g.away : g.home);
   <Row label="Draft" sub="Draft picks and keepers">
     {
       !draft ? (
-        <p>No draft recorded for this season: drafts from {firstDraft ?? 'the first Sleeper draft'}.</p>
+        <p>No draft recorded for this season: drafts from {firstDraft ?? 'the first recorded draft'}.</p>
       ) : (
         <>
           {!draft.keepersRecorded ? (
-            <Notes notes={[{ text: 'Keepers not yet recorded for this season.' }]} />
+            <Notes
+              notes={[
+                {
+                  text:
+                    firstKeepers != null && year < firstKeepers
+                      ? `Keepers aren't known before ${firstKeepers}.`
+                      : 'Keepers not yet recorded for this season.',
+                },
+              ]}
+            />
           ) : keepers.length === 0 ? (
             <p>No keepers this season.</p>
           ) : (

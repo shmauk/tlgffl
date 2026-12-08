@@ -204,7 +204,7 @@ describe('lineups only exist from 2025 (¶)', () => {
 
 describe('the draft-picks subject', () => {
   const kq = (patch: Partial<Query>) => q({ subject: 'pick', view: 'list', ...patch });
-  const DRAFTS = [{ kind: 'drafts', firstSeason: 2025 }] as QueryResult['notes'];
+  const DRAFTS = [{ kind: 'drafts', firstSeason: 2017, keepersFrom: 2021, valueFrom: 2025 }] as QueryResult['notes'];
   const pick = (patch: Partial<PickRow>): PickRow => ({
     kind: 'pick', season: 2025, pick: 6, round: 1, franchise: SERP, slotFranchise: CATS, player: ALLEN,
     kept: null, value: 316.92, ...patch,
@@ -221,17 +221,18 @@ describe('the draft-picks subject', () => {
     expect(out).toContain('<a class="pl" href="/statsguru/?sub=player&amp;p=4984">Josh Allen</a>');
   });
 
-  test('the coverage footnote reads drafts from 2025, and unrecorded keepers are named', () => {
-    const out = html([pick({})], kq({}), [...DRAFTS, { kind: 'keepersUnrecorded', seasons: [2025, 2026] }]);
+  test('the coverage footnote reads drafts from 2017, keepers from 2021, and unrecorded keepers are named', () => {
+    const out = html([pick({})], kq({}), [...DRAFTS, { kind: 'keepersUnrecorded', seasons: [2024] }]);
     const notes = out.split('class="notes"')[1];
-    expect(notes).toMatch(/drafts from 2025/);
-    expect(notes).toMatch(/Keepers not yet recorded for 2025, 2026/);
+    expect(notes).toMatch(/Drafts from 2017, keepers from 2021\./);
+    expect(notes).toMatch(/Lineups are only known from 2025, so earlier picks have no value/);
+    expect(notes).toMatch(/Keepers not yet recorded for 2024/);
   });
 
   test('a scope before the first draft explains itself, however its seasons were chosen', () => {
-    const out = html([], kq({ era: 'nfl.com' }), [{ kind: 'beforeDrafts', firstSeason: 2025 }]);
+    const out = html([], kq({ size: 12 }), [{ kind: 'beforeDrafts', firstSeason: 2017 }]);
     expect(out).not.toContain('<table');
-    expect(out).toMatch(/drafts from 2025/);
+    expect(out).toMatch(/only known from 2017/);
   });
 
   test('per franchise by round, and per NFL player', () => {
