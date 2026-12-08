@@ -154,6 +154,35 @@ table.t { width: 100%; font-size: 14px; }
 .recs .sub { margin: 0 0 0 8px; font-size: 12px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
 
+/* ---------- projected brackets (#NN): tiles with seed-lock bars ---------- */
+.preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 24px; margin-bottom: 18px; }
+.ptile { border-top: 3px solid var(--fg); padding-top: 12px; }
+.ptile.mediocre_bowl { border-top-color: var(--accent); }
+.phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.phead h4 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
+.pbadge {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 700;
+  border: 1px solid var(--accent); padding: 2px 6px; white-space: nowrap;
+}
+.pgame { margin-bottom: 14px; }
+.pvs { text-align: center; font-size: 10px; text-transform: uppercase; color: var(--grey); letter-spacing: .12em; padding: 3px 0; }
+.pslot { padding: 8px 0; border-bottom: 1px solid var(--hair); }
+.prow { display: flex; align-items: center; gap: 8px; }
+.pseed {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: none;
+  border: 2px solid var(--fg); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums lining-nums;
+}
+.pfr { font-weight: 700; flex: 1; min-width: 0; }
+.pbyetag {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--grey); white-space: nowrap;
+}
+.ppct {
+  font-variant-numeric: tabular-nums lining-nums; font-size: 13px; font-weight: 700; color: var(--accent);
+  white-space: nowrap; min-width: 32px; text-align: right;
+}
+.pbar { height: 4px; background: var(--hair); margin-top: 7px; }
+.pfill { height: 100%; background: var(--accent); }
+
 /* ---------- brackets as columns (#35) ---------- */
 .cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 24px; margin-bottom: 18px; }
 .col h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--grey); font-weight: 400; }
