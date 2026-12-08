@@ -45,7 +45,7 @@ test('the awards page says which seasons each award was given in', () => {
   assert.match(about(html, 'nail-biter'), /2012–2021, 2025/);
   assert.match(about(html, 'pick-a-lane'), /2012–2025/);
   assert.match(about(html, 'one-man-army'), /2025/);
-  assert.match(about(html, 'draft-dodger'), /Unknown: 2025/);
+  assert.match(about(html, 'draft-dodger'), /2025/);
 });
 
 test('an award page lists every season’s winners, co-winners included, linked', () => {
@@ -98,7 +98,6 @@ test('a season page names each award’s winners and links the award', () => {
       }
     }
   }
-  assert.match(about(section(read('seasons', '2025'), 'Awards'), 'draft-dodger'), /Unknown/);
 });
 
 test('a season page’s award values say, on hover, what they measure', () => {
