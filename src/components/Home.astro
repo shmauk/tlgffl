@@ -27,6 +27,30 @@ const stamp = data.through === null ? `${data.updated}, week 1 not yet final` : 
 const pct = (p: number | null) => (p === null ? '' : `${(p * 100).toFixed(1)}%`);
 const ELIMINATED: Mark[] = ['OUT', 'SHIT BOWL'];
 const CROWNS = BRACKET_ORDER.map((key) => ({ key, label: BRACKET_CROWNS[key] }));
+
+// The clinch grid (#NN): a Yes/Maybe/No reading of every bracket outcome, not
+// just the picture's most-telling mark.
+const GRID_COLUMNS = [
+  { key: 'bye', label: '1st-round bye' },
+  { key: 'division', label: 'Division' },
+  { key: 'playoffs', label: 'Playoffs' },
+  { key: 'mediocreBowl', label: 'Mediocre Bowl' },
+  { key: 'shitBowl', label: 'Shit Bowl' },
+  { key: 'shitBowlBye', label: 'Shit Bowl bye' },
+] as const;
+const cellText = (c: { status: 'yes' | 'maybe' | 'no'; odds: number }) =>
+  c.status === 'maybe' ? `${(c.odds * 100).toFixed(0)}%` : c.status === 'yes' ? 'Yes' : 'No';
+
+// Path to fruition (#NN): each branch's own-game and further-game results, in words.
+const teamName = (id: number) => data.names[id]?.teamName || data.names[id]?.name || String(id);
+const gameLine = (g: { home: number; away: number; winner: number }) =>
+  `${teamName(g.winner)} beat ${teamName(g.winner === g.home ? g.away : g.home)}`;
+const ownLine = (own: { home: number; away: number; winner: number }[]) =>
+  own.length ? own.map(gameLine).join(', ') : 'nothing of its own left to play';
+const leafLine = (then: { home: number; away: number; winner: number }[]) =>
+  then.length ? `then ${then.map(gameLine).join(', ')}` : null;
+const settledText = (settled: 'in' | 'out' | number) =>
+  settled === 'in' ? 'in' : settled === 'out' ? 'out' : `${(settled * 100).toFixed(0)}% still open`;
 ---
 
 <Row label="This season" sub={PHASE[phase]}>
@@ -57,6 +81,74 @@ const CROWNS = BRACKET_ORDER.map((key) => ({ key, label: BRACKET_CROWNS[key] }))
         </tbody>
       </table>
       <p><a class="more" href={seasonUrl(season)}>The playoff picture by division →</a></p>
+
+      {
+        data.grid && (
+          <>
+            <h3>Clinch grid</h3>
+            <table class="t cg">
+              <thead>
+                <tr>
+                  <th>Franchise</th>
+                  <th class="num">W-L-T</th>
+                  <th class="num">Breakdown %</th>
+                  {GRID_COLUMNS.map((c) => <th class="num">{c.label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {data.grid.map((g) => (
+                  <tr>
+                    <td><FranchiseLink franchise={g.franchise} teamName={g.franchise.teamName} /></td>
+                    <td class="num">{`${g.wins}-${g.losses}-${g.ties}`}</td>
+                    <td class="num">{pct(g.breakdown)}</td>
+                    {GRID_COLUMNS.map((c) => <td class:list={['num', g[c.key].status]}>{cellText(g[c.key])}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Notes
+              notes={[
+                {
+                  text: 'Yes/No: every, or no, tried outcome of the games left gets there. A percentage: still open, ' +
+                    'the share of tried outcomes (each remaining game, and any open tiebreak, a coin flip) that do — ' +
+                    'not a projection of who is likelier to win.',
+                },
+              ]}
+            />
+          </>
+        )
+      }
+
+      {
+        data.paths && data.paths.length > 0 && (
+          <div class="paths">
+            <h3>Path to fruition</h3>
+            {data.paths.map((p) => (
+              <details>
+                <summary>
+                  <FranchiseLink franchise={p.franchise} teamName={p.franchise.teamName} /> → {BRACKET_NAMES[p.bracket]} ({pct(p.odds)})
+                </summary>
+                <ul>
+                  {p.branches.map((b) => (
+                    <li>
+                      {ownLine(b.own)}
+                      <ul>
+                        {b.leaves.map((l) => (
+                          <li>
+                            {leafLine(l.then) && `${leafLine(l.then)} → `}
+                            <span class:list={[typeof l.settled === 'string' ? l.settled : undefined]}>{settledText(l.settled)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+            <Notes notes={[{ text: 'Every branch and, under it, every way the other games could go that settles it: others may too.' }]} />
+          </div>
+        )
+      }
     </Row>
   )
 }

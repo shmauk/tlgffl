@@ -451,6 +451,171 @@ export function clinchMarks(input: SeedingInput): Record<FranchiseId, Mark[]> {
   return out;
 }
 
+// ---------- bracket odds ----------
+
+/** Each bracket's share of the outcomes tried, from 0 to 1 (the three sum to 1). */
+export type BracketOdds = Record<BracketKey, number>;
+
+/** Six finer outcomes' share of the outcomes tried, from 0 to 1: the three brackets, a division win, and each bracket's bye seed. */
+interface FineOdds {
+  playoffs: number;
+  division: number;
+  bye: number;
+  mediocre_bowl: number;
+  shit_bowl: number;
+  shit_bowl_bye: number;
+}
+
+const START: FineOdds = { playoffs: 0, division: 0, bye: 0, mediocre_bowl: 0, shit_bowl: 0, shit_bowl_bye: 0 };
+
+/**
+ * Each franchise's share of every way the remaining games (and any open
+ * tiebreak) could go, across the six finer outcomes, among outcomes where
+ * fixed's named remaining games (by their index in input.remaining) go to
+ * their given winners. Exact up to EXACT_LIMIT remaining games, the same
+ * limit clinchMarks' exact search uses; null beyond it, or if fixed names a
+ * game both ways or a franchise that isn't playing in it (nothing would be
+ * left to try). Shared by bracketOdds, clinchGrid and the path-to-fruition
+ * search (odds.ts), so the brute-force walk runs once.
+ */
+function fineOdds(input: SeedingInput, fixed: Map<number, FranchiseId> = new Map()): Record<FranchiseId, FineOdds> | null {
+  if (input.remaining.length > EXACT_LIMIT) return null;
+  for (const [i, winner] of fixed) {
+    const g = input.remaining[i];
+    if (!g || (g.home !== winner && g.away !== winner)) return null;
+  }
+  const final = input.remaining.length === 0;
+  const ruled = sprResolve(input.spr ?? []);
+  const base = table(input, final);
+  const bye = byes(input.brackets.playoffs);
+  const shitBowlBye = byes(input.brackets.shit_bowl);
+  const weight: Record<FranchiseId, FineOdds> = {};
+  for (const f of input.franchises) weight[f.id] = { ...START };
+  const games = 2 ** input.remaining.length;
+  let tried = 0;
+  for (let mask = 0; mask < games; mask++) {
+    const winner = (i: number) => ((mask >> i) & 1 ? input.remaining[i].home : input.remaining[i].away);
+    if ([...fixed].some(([i, want]) => winner(i) !== want)) continue;
+    tried++;
+    const t = new Table(input, base.breakdown, base);
+    input.remaining.forEach((g, i) => t.add(g.home, g.away, winner(i)));
+    walkResolutions(input, t, final, ruled, (places, divisionWinners, w) => {
+      for (const p of places) {
+        const x = weight[p.franchise];
+        x[p.bracket] += w;
+        if (p.bracket === 'playoffs' && p.seed <= bye) x.bye += w;
+        if (p.bracket === 'shit_bowl' && p.seed <= shitBowlBye) x.shit_bowl_bye += w;
+        if (divisionWinners.has(p.franchise)) x.division += w;
+      }
+    });
+  }
+  const out: Record<FranchiseId, FineOdds> = {};
+  for (const f of input.franchises) {
+    const w = weight[f.id];
+    out[f.id] = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v / tried])) as unknown as FineOdds;
+  }
+  return out;
+}
+
+/**
+ * Each franchise's odds of each bracket if every remaining game, and every
+ * open tiebreak, came down to a coin flip: not a projection of who is likelier
+ * to win, just the share of win/loss outcomes (and tiebreak resolutions, each
+ * counted an equal share) that end there. Exact up to EXACT_LIMIT remaining
+ * games, the same limit clinchMarks' exact search uses; null beyond it.
+ */
+export function bracketOdds(input: SeedingInput): Record<FranchiseId, BracketOdds> | null {
+  return bracketOddsGiven(input, new Map());
+}
+
+/**
+ * bracketOdds, but only among the outcomes where the named remaining games
+ * (by their index in input.remaining) go to the given winners: the odds of
+ * each bracket from there. Used to find the simplest games left to watch for
+ * a franchise still on the bubble (odds.ts). Null under the same conditions
+ * as bracketOdds, or if fixed can't be met (see fineOdds).
+ */
+export function bracketOddsGiven(input: SeedingInput, fixed: Map<number, FranchiseId>): Record<FranchiseId, BracketOdds> | null {
+  const fine = fineOdds(input, fixed);
+  if (!fine) return null;
+  const out: Record<FranchiseId, BracketOdds> = {};
+  for (const f of input.franchises) {
+    const w = fine[f.id];
+    out[f.id] = { playoffs: w.playoffs, mediocre_bowl: w.mediocre_bowl, shit_bowl: w.shit_bowl };
+  }
+  return out;
+}
+
+/** The same six finer outcomes as fineOdds, camelCase to match ClinchGrid's columns, each from 0 to 1. */
+export interface ClinchOdds {
+  bye: number;
+  division: number;
+  playoffs: number;
+  mediocreBowl: number;
+  shitBowl: number;
+  shitBowlBye: number;
+}
+
+/**
+ * Each franchise's odds, from 0 to 1, of a 1st-round bye, the division, the
+ * Playoffs, the Mediocre Bowl, the Shit Bowl and the Shit Bowl's own bye (its
+ * worst seed(s)). The clinch grid's numbers, for a "Maybe" column's own odds
+ * (the home page, #NN) or anywhere else finer than bracketOdds' three. Exact
+ * up to EXACT_LIMIT remaining games; null beyond it.
+ */
+export function clinchOdds(input: SeedingInput): Record<FranchiseId, ClinchOdds> | null {
+  const fine = fineOdds(input);
+  if (!fine) return null;
+  const out: Record<FranchiseId, ClinchOdds> = {};
+  for (const f of input.franchises) {
+    const w = fine[f.id];
+    out[f.id] = {
+      bye: w.bye,
+      division: w.division,
+      playoffs: w.playoffs,
+      mediocreBowl: w.mediocre_bowl,
+      shitBowl: w.shit_bowl,
+      shitBowlBye: w.shit_bowl_bye,
+    };
+  }
+  return out;
+}
+
+/** yes: every outcome tried gets there; no: none do; maybe: some do and some don't. */
+export type ClinchStatus = 'yes' | 'maybe' | 'no';
+
+/** clinchOdds' six finer outcomes, each reduced to whether it is clinched, out of reach, or still open. */
+export type ClinchGrid = Record<keyof ClinchOdds, ClinchStatus>;
+
+/** A small tolerance for the floating-point odds landing a hair off 0 or 1. */
+const status = (odds: number): ClinchStatus => (odds > 1 - 1e-9 ? 'yes' : odds < 1e-9 ? 'no' : 'maybe');
+
+/**
+ * Each franchise's clinch grid: a Yes/Maybe/No reading of whether every, some,
+ * or no tried outcome gives it clinchOdds' six finer outcomes. Unlike
+ * clinchMarks (the most telling mark only), every column is shown, so a
+ * franchise through to the Playoffs reads "No" on the Mediocre Bowl and the
+ * Shit Bowl rather than nothing. Exact up to EXACT_LIMIT remaining games;
+ * null beyond it.
+ */
+export function clinchGrid(input: SeedingInput): Record<FranchiseId, ClinchGrid> | null {
+  const odds = clinchOdds(input);
+  if (!odds) return null;
+  const out: Record<FranchiseId, ClinchGrid> = {};
+  for (const f of input.franchises) {
+    const o = odds[f.id];
+    out[f.id] = {
+      bye: status(o.bye),
+      division: status(o.division),
+      playoffs: status(o.playoffs),
+      mediocreBowl: status(o.mediocreBowl),
+      shitBowl: status(o.shitBowl),
+      shitBowlBye: status(o.shitBowlBye),
+    };
+  }
+  return out;
+}
+
 const unseen = (): Seen => ({ playoffs: [false, false], division: [false, false], bye: [false, false], shit: [false, false] });
 
 const FACTS = ['playoffs', 'division', 'bye', 'shit'] as const;
@@ -461,6 +626,43 @@ const FACTS = ['playoffs', 'division', 'bye', 'shit'] as const;
  * can't happen, so a part of the search where the bounds rule out everything
  * not yet seen is skipped, and the search stops once everything is seen.
  */
+/**
+ * Walks every way `t`'s open tiebreaks (scissors-paper-rock, once final)
+ * could resolve, depth first: `path` holds the choice made at each one met so
+ * far, `arity` how many clubs each one had to choose from. visit gets each
+ * resolution's places, its division winners, and its weight (1 / the choices
+ * made along the way: an unruled tiebreak is anyone's, so each way it could
+ * fall counts for an equal share).
+ */
+function walkResolutions(
+  input: SeedingInput,
+  t: Table,
+  final: boolean,
+  ruled: Resolve,
+  visit: (places: Place[], divisionWinners: Set<FranchiseId>, weight: number) => void,
+) {
+  let path: number[] = [];
+  for (;;) {
+    const arity: number[] = [];
+    const resolve: Resolve = (level, dir) => {
+      if (final) {
+        const pick = ruled(level, dir);
+        if (pick !== null) return pick;
+      }
+      const i = arity.length;
+      arity.push(level.length);
+      if (i === path.length) path.push(0);
+      return level[path[i]];
+    };
+    const { places, divisionWinners } = seed(input, t, resolve, true);
+    visit(places, divisionWinners, arity.reduce((w, a) => w / a, 1));
+    path = path.slice(0, arity.length);
+    while (path.length && path[path.length - 1] + 1 >= arity[path.length - 1]) path.pop();
+    if (!path.length) break;
+    path[path.length - 1]++;
+  }
+}
+
 function exact(input: SeedingInput): Map<FranchiseId, Seen> {
   const seen = new Map(input.franchises.map((f) => [f.id, unseen()]));
   const final = input.remaining.length === 0;
@@ -474,22 +676,7 @@ function exact(input: SeedingInput): Map<FranchiseId, Seen> {
   const leaf = (decided: SeedingInput['played']) => {
     const t = new Table(input, base.breakdown, base);
     for (const g of decided) t.add(g.home, g.away, g.winner);
-    // Walk every sequence of tiebreak choices, depth first: `path` holds the choice made at each open
-    // tiebreak met so far, `arity` how many clubs each one had to choose from.
-    let path: number[] = [];
-    for (;;) {
-      const arity: number[] = [];
-      const resolve: Resolve = (level, dir) => {
-        if (final) {
-          const pick = ruled(level, dir);
-          if (pick !== null) return pick;
-        }
-        const i = arity.length;
-        arity.push(level.length);
-        if (i === path.length) path.push(0);
-        return level[path[i]];
-      };
-      const { places, divisionWinners } = seed(input, t, resolve, true);
+    walkResolutions(input, t, final, ruled, (places, divisionWinners) => {
       for (const p of places) {
         const s = seen.get(p.franchise)!;
         s.playoffs[p.bracket === 'playoffs' ? 0 : 1] = true;
@@ -497,11 +684,7 @@ function exact(input: SeedingInput): Map<FranchiseId, Seen> {
         s.bye[p.bracket === 'playoffs' && p.seed <= bye ? 0 : 1] = true;
         s.shit[p.bracket === 'shit_bowl' ? 0 : 1] = true;
       }
-      path = path.slice(0, arity.length);
-      while (path.length && path[path.length - 1] + 1 >= arity[path.length - 1]) path.pop();
-      if (!path.length) break;
-      path[path.length - 1]++;
-    }
+    });
   };
 
   const search = (decided: SeedingInput['played']) => {
