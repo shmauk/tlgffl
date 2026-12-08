@@ -13,7 +13,7 @@ import Notes from './Notes.astro';
 import StatsguruLink from './StatsguruLink.astro';
 import BracketColumns from './BracketColumns.astro';
 import { BRACKET_CROWNS, BRACKET_NAMES, BRACKET_ORDER } from '../lib/brackets';
-import type { HomeData } from '../lib/home';
+import type { HomeData, PathLine } from '../lib/home';
 import { recordUrl, seasonUrl } from '../lib/urls';
 import type { Mark } from '../lib/seeding';
 
@@ -51,6 +51,11 @@ const leafLine = (then: { home: number; away: number; winner: number }[]) =>
   then.length ? `then ${then.map(gameLine).join(', ')}` : null;
 const settledText = (settled: 'in' | 'out' | number) =>
   settled === 'in' ? 'in' : settled === 'out' ? 'out' : `${(settled * 100).toFixed(0)}% still open`;
+// Grouped by franchise, so the clinch grid can expand each bubble team's row
+// into its path to fruition, rather than listing it as a separate section.
+const pathsByFranchise = new Map<number, PathLine[]>();
+for (const p of data.paths ?? []) pathsByFranchise.set(p.franchise.id, [...(pathsByFranchise.get(p.franchise.id) ?? []), p]);
+const GRID_COLSPAN = GRID_COLUMNS.length + 3;
 ---
 
 <Row label="This season" sub={PHASE[phase]}>
@@ -96,14 +101,50 @@ const settledText = (settled: 'in' | 'out' | number) =>
                 </tr>
               </thead>
               <tbody>
-                {data.grid.map((g) => (
-                  <tr>
-                    <td><FranchiseLink franchise={g.franchise} teamName={g.franchise.teamName} /></td>
-                    <td class="num">{`${g.wins}-${g.losses}-${g.ties}`}</td>
-                    <td class="num">{pct(g.breakdown)}</td>
-                    {GRID_COLUMNS.map((c) => <td class:list={['num', g[c.key].status]}>{cellText(g[c.key])}</td>)}
-                  </tr>
-                ))}
+                {data.grid.map((g) => {
+                  const paths = pathsByFranchise.get(g.franchise.id) ?? [];
+                  return (
+                    <>
+                      <tr class={paths.length > 0 ? 'has-paths' : undefined}>
+                        <td><FranchiseLink franchise={g.franchise} teamName={g.franchise.teamName} /></td>
+                        <td class="num">{`${g.wins}-${g.losses}-${g.ties}`}</td>
+                        <td class="num">{pct(g.breakdown)}</td>
+                        {GRID_COLUMNS.map((c) => <td class:list={['num', g[c.key].status]}>{cellText(g[c.key])}</td>)}
+                      </tr>
+                      {paths.length > 0 && (
+                        <tr class="paths">
+                          <td colspan={GRID_COLSPAN}>
+                            <details>
+                              <summary>
+                                Path to fruition: {paths.map((p, i) => <>{i > 0 && ', '}{BRACKET_NAMES[p.bracket]} ({pct(p.odds)})</>)}
+                              </summary>
+                              {paths.map((p) => (
+                                <>
+                                  {paths.length > 1 && <p class="head">{BRACKET_NAMES[p.bracket]}</p>}
+                                  <ul>
+                                    {p.branches.map((b) => (
+                                      <li>
+                                        {ownLine(b.own)}
+                                        <ul>
+                                          {b.leaves.map((l) => (
+                                            <li>
+                                              {leafLine(l.then) && `${leafLine(l.then)} → `}
+                                              <span class:list={[typeof l.settled === 'string' ? l.settled : undefined]}>{settledText(l.settled)}</span>
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </>
+                              ))}
+                            </details>
+                          </td>
+                        </tr>
+                      )}
+                    </>
+                  );
+                })}
               </tbody>
             </table>
             <Notes
@@ -113,40 +154,13 @@ const settledText = (settled: 'in' | 'out' | number) =>
                     'the share of tried outcomes (each remaining game, and any open tiebreak, a coin flip) that do — ' +
                     'not a projection of who is likelier to win.',
                 },
+                {
+                  text: 'Path to fruition, for a franchise still on the bubble: every combination of its own remaining ' +
+                    'games and, under each, every way the other games could go that settles it. Others may too.',
+                },
               ]}
             />
           </>
-        )
-      }
-
-      {
-        data.paths && data.paths.length > 0 && (
-          <div class="paths">
-            <h3>Path to fruition</h3>
-            {data.paths.map((p) => (
-              <details>
-                <summary>
-                  <FranchiseLink franchise={p.franchise} teamName={p.franchise.teamName} /> → {BRACKET_NAMES[p.bracket]} ({pct(p.odds)})
-                </summary>
-                <ul>
-                  {p.branches.map((b) => (
-                    <li>
-                      {ownLine(b.own)}
-                      <ul>
-                        {b.leaves.map((l) => (
-                          <li>
-                            {leafLine(l.then) && `${leafLine(l.then)} → `}
-                            <span class:list={[typeof l.settled === 'string' ? l.settled : undefined]}>{settledText(l.settled)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
-            <Notes notes={[{ text: 'Every branch and, under it, every way the other games could go that settles it: others may too.' }]} />
-          </div>
         )
       }
     </Row>

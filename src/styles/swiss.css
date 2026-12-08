@@ -116,17 +116,20 @@ table.t { width: 100%; font-size: 14px; }
 .cg td.no { color: var(--quiet); }
 .cg td.maybe { font-variant-numeric: tabular-nums; }
 
-/* ---------- path to fruition (#NN): one dropdown per bubble team ---------- */
-.paths details { border-top: 1px solid var(--hair); padding: 10px 0; }
-.paths details:first-of-type { border-top: none; }
-.paths summary { font-weight: 700; cursor: pointer; }
-.paths summary::marker { color: var(--accent); }
-.paths ul { list-style: none; margin: 10px 0 0; padding: 0; }
-.paths > details > ul > li { margin-bottom: 8px; font-size: 13px; }
-.paths li ul { margin: 4px 0 0 16px; }
-.paths li li { padding: 2px 0; font-size: 13px; }
-.paths .in { color: var(--accent); font-weight: 700; }
-.paths .out { color: var(--quiet); }
+/* path to fruition (#NN), folded into a bubble team's own row as a dropdown. */
+.cg tr.paths td { padding: 0 0 10px; border-bottom: 1px solid var(--hair); }
+.cg tr.paths details { padding-top: 8px; }
+.cg tr.paths summary {
+  font-weight: 400; cursor: pointer; color: var(--grey); font-size: 12px; text-transform: uppercase; letter-spacing: .08em;
+}
+.cg tr.paths summary:hover { color: var(--fg); }
+.cg tr.paths .head { font-weight: 700; margin: 12px 0 4px; }
+.cg tr.paths ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.cg tr.paths > td > details > ul > li { margin-bottom: 8px; font-size: 13px; }
+.cg tr.paths li ul { margin: 4px 0 0 16px; }
+.cg tr.paths li li { padding: 2px 0; font-size: 13px; }
+.cg tr.paths .in { color: var(--accent); font-weight: 700; }
+.cg tr.paths .out { color: var(--quiet); }
 
 /* ---------- markers, badges, source notes ---------- */
 .mk { color: var(--accent); font-size: 10px; vertical-align: super; line-height: 0; margin-left: 1px; cursor: help; }
