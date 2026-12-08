@@ -72,6 +72,63 @@ describe('the regular season, week 3 final and week 4 being played', () => {
   test('has no brackets or honours yet, and links the predictor', () => {
     expect(data).toMatchObject({ brackets: [], honours: null, next: null, predictor: '/seasons/2025/predictor/' });
   });
+
+  // Two weeks (6 games) remain, well under EXACT_LIMIT, so the clinch grid and
+  // paths are the brute-force exact answer. Nobody can have a 1st-round bye or
+  // reach the Mediocre Bowl: this format has neither. Group A's loser is settled
+  // (5, as the picture already shows); Group B's is still between 4 and 6, whose
+  // remaining games (4 v 2, 4 v 5, 6 v 5, 6 v 3) don't overlap, so "4 finishes
+  // last" and "6 finishes last" are exactly the complementary event.
+  test('the clinch grid: crisp where the picture is, split between the bubble teams', () => {
+    const line = (id: number) => data.grid!.find((g) => g.franchise.id === id)!;
+    const no = { status: 'no', odds: 0 };
+    for (const id of [1, 2, 3, 4, 5, 6]) {
+      expect(line(id)).toMatchObject({ bye: no, mediocreBowl: no, shitBowlBye: no });
+    }
+    expect(line(1)).toMatchObject({ playoffs: { status: 'yes', odds: 1 }, shitBowl: no });
+    expect(line(2)).toMatchObject({ playoffs: { status: 'yes', odds: 1 }, shitBowl: no });
+    expect(line(3)).toMatchObject({ playoffs: { status: 'yes', odds: 1 }, shitBowl: no });
+    expect(line(5)).toMatchObject({ division: no, playoffs: no, shitBowl: { status: 'yes', odds: 1 } });
+    for (const id of [1, 2, 3, 4]) expect(line(id).division.odds).toBeGreaterThan(0);
+    for (const id of [1, 2, 3, 4]) expect(line(id).division.odds).toBeLessThan(1);
+    expect(line(6).division).toEqual(no);
+    expect(line(4).playoffs.status).toBe('maybe');
+    expect(line(6).shitBowl.status).toBe('maybe');
+    expect(line(4).playoffs.odds).toBeCloseTo(line(6).shitBowl.odds, 9);
+    expect(line(4).shitBowl.odds).toBeCloseTo(line(6).playoffs.odds, 9);
+    expect(line(4).playoffs.odds + line(4).shitBowl.odds).toBeCloseTo(1, 9);
+  });
+
+  test('the clinch grid carries each franchise’s current record and Breakdown %, same as the picture', () => {
+    for (const p of data.picture!) {
+      const g = data.grid!.find((x) => x.franchise.id === p.franchise.id)!;
+      expect(g).toMatchObject({ wins: p.wins, losses: p.losses, ties: p.ties, breakdown: p.breakdown });
+    }
+  });
+
+  test('path to fruition: only the two bubble teams, each still live for both brackets', () => {
+    expect(data.paths!.map((p) => [p.franchise.id, p.bracket])).toEqual([
+      [4, 'playoffs'],
+      [4, 'shit_bowl'],
+      [6, 'playoffs'],
+      [6, 'shit_bowl'],
+    ]);
+  });
+
+  test('path to fruition: every branch is one of the team’s own remaining games, exhaustively', () => {
+    const p4 = data.paths!.find((p) => p.franchise.id === 4 && p.bracket === 'shit_bowl')!;
+    expect(p4.branches).toHaveLength(4); // 2 own games left (v2, v5): 2**2 combinations
+    for (const b of p4.branches) expect(b.own).toEqual([{ home: 2, away: 4, winner: expect.any(Number) }, { home: 4, away: 5, winner: expect.any(Number) }]);
+    const wins = (b: (typeof p4.branches)[number]) => b.own.filter((g) => g.winner === 4).length;
+    // Winning either own game keeps 4 out of the Shit Bowl outright: settled with nothing further to play.
+    for (const b of p4.branches) if (wins(b) > 0) expect(b.leaves).toEqual([{ then: [], settled: 'out' }]);
+    // Losing both is the only branch where the Shit Bowl is still (partly) alive, and only if 6 goes
+    // on to beat both 5 and 3: every other way those two games could go must still show up, ruling it out.
+    const loseBoth = p4.branches.find((b) => wins(b) === 0)!;
+    expect(loseBoth.leaves.length).toBeGreaterThan(1);
+    expect(loseBoth.leaves.some((l) => l.settled === 'in')).toBe(true);
+    expect(loseBoth.leaves.some((l) => l.settled === 'out')).toBe(true);
+  });
 });
 
 describe('the brackets, week 6 final and week 7 being played', () => {
@@ -130,7 +187,7 @@ describe('the brackets, week 6 final and week 7 being played', () => {
   });
 
   test('has no playoff picture, honours or predictor', () => {
-    expect(data).toMatchObject({ picture: null, honours: null, next: null, predictor: null });
+    expect(data).toMatchObject({ picture: null, grid: null, paths: null, honours: null, next: null, predictor: null });
   });
 });
 
@@ -163,6 +220,6 @@ describe('the off-season, before 2026’s week 1', () => {
   });
 
   test('has no playoff picture, brackets or predictor', () => {
-    expect(data).toMatchObject({ picture: null, brackets: [], predictor: null });
+    expect(data).toMatchObject({ picture: null, grid: null, paths: null, brackets: [], predictor: null });
   });
 });

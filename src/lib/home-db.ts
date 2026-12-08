@@ -8,12 +8,20 @@ import { awardLeaders, awardValue, awards, awardWinners } from './awards';
 import { bracketColumns, type BracketSpec, type Pairing, type PlayedGame } from './bracket-columns';
 import { buildDate, current } from './current';
 import { BRACKET_ORDER, type BracketKey } from './brackets';
-import type { HomeData } from './home';
+import type { GridLine, HomeData, PathLine } from './home';
 import { predictorSeason } from './predictor-db';
 import { figureText, holders, recordsThisSeason } from './records/held';
-import { seasonPicture } from './seeding-db';
+import { seasonPicture, seedingInput } from './seeding-db';
 import { predictorUrl } from './urls';
-import { placeOpeningPairings, type UpcomingPairing } from './seeding';
+import {
+  bracketOdds,
+  clinchGrid,
+  clinchOdds,
+  EXACT_LIMIT,
+  placeOpeningPairings,
+  type UpcomingPairing,
+} from './seeding';
+import { pathsToFruition } from './paths';
 
 const ukDate = (ms: number) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'long', year: 'numeric' }).format(
@@ -104,20 +112,62 @@ export function homeData(db: Db): HomeData | null {
   const { specs, played } = bracketsOf(db, season);
 
   let picture: HomeData['picture'] = null;
+  let grid: HomeData['grid'] = null;
+  let paths: HomeData['paths'] = null;
   if (phase === 'regular') {
     const seeds = seasonPicture(db, season);
     const lines = new Map(seasonStandings(db, season).map((s) => [s.franchise.id, s]));
+    const breakdownPct = (s: NonNullable<ReturnType<typeof lines.get>>) => {
+      const n = (s.breakdownWins ?? 0) + (s.breakdownLosses ?? 0) + (s.breakdownTies ?? 0);
+      return s.breakdownWins === null || !n ? null : (s.breakdownWins + s.breakdownTies! / 2) / n;
+    };
     picture = (seeds?.places ?? []).flatMap((p) => {
       const s = lines.get(p.franchise);
       if (!s) return [];
-      const n = (s.breakdownWins ?? 0) + (s.breakdownLosses ?? 0) + (s.breakdownTies ?? 0);
       return [{
         franchise: s.franchise, bracket: p.bracket, seed: p.seed, shared: p.shared,
         wins: s.wins, losses: s.losses, ties: s.ties,
-        breakdown: s.breakdownWins === null || !n ? null : (s.breakdownWins + s.breakdownTies! / 2) / n,
+        breakdown: breakdownPct(s),
         marks: seeds!.marks[p.franchise] ?? [],
       }];
     });
+
+    const input = seedingInput(db, season);
+    if (input && input.remaining.length > 0 && input.remaining.length <= EXACT_LIMIT) {
+      const odds = clinchOdds(input)!;
+      const cg = clinchGrid(input)!;
+      grid = (seeds?.places ?? []).flatMap((p) => {
+        const franchise = names[p.franchise];
+        const s = lines.get(p.franchise);
+        if (!franchise || !s) return [];
+        const o = odds[p.franchise];
+        const g = cg[p.franchise];
+        const cell = (status: typeof g.bye, pct: number) => ({ status, odds: pct });
+        return [{
+          franchise,
+          wins: s.wins, losses: s.losses, ties: s.ties,
+          breakdown: breakdownPct(s),
+          bye: cell(g.bye, o.bye),
+          division: cell(g.division, o.division),
+          playoffs: cell(g.playoffs, o.playoffs),
+          mediocreBowl: cell(g.mediocreBowl, o.mediocreBowl),
+          shitBowl: cell(g.shitBowl, o.shitBowl),
+          shitBowlBye: cell(g.shitBowlBye, o.shitBowlBye),
+        }];
+      });
+
+      const bracketOf = bracketOdds(input)!;
+      paths = (seeds?.places ?? []).flatMap(({ franchise: id }) => {
+        const franchise = names[id];
+        if (!franchise) return [];
+        return BRACKET_ORDER.flatMap((bracket) => {
+          const o = bracketOf[id][bracket];
+          if (o <= 0 || o >= 1) return [];
+          const branches = pathsToFruition(input, id, bracket);
+          return branches ? [{ franchise, bracket, odds: o, branches }] : [];
+        });
+      });
+    }
   }
 
   const winners = bracketWinners(db, season);
@@ -164,6 +214,8 @@ export function homeData(db: Db): HomeData | null {
     updated: buildDate(db).text,
     names,
     picture,
+    grid,
+    paths,
     brackets,
     awards: awardLines,
     records,

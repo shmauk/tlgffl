@@ -52,6 +52,21 @@ test('during the regular season the season page shows award leaders and when the
   assert.match(page, /<h2 class="lab"[^>]*>Standings<small>Playoff picture by division/);
 });
 
+test('the regular season’s last stretch shows the clinch grid and path to fruition, within the brute-force limit', () => {
+  if (!/<small>Regular season<\/small>/.test(home)) return;
+  const remaining = db.prepare('select count(*) as n from upcoming_games where season = ?').get(season).n;
+  const picture = row(home, 'Playoff picture');
+  if (remaining === 0 || remaining > 16) {
+    assert.doesNotMatch(picture, /Clinch grid/);
+    assert.doesNotMatch(picture, /Path to fruition/);
+    return;
+  }
+  assert.match(picture, /<h3>Clinch grid<\/h3>/);
+  assert.match(picture, /<table class="t cg">/);
+  // Path to fruition only lists franchises still genuinely on the bubble for a bracket.
+  if (/Path to fruition/.test(picture)) assert.match(picture, /<div class="paths">/);
+});
+
 test('a season in progress says so under its title, through its latest final week', () => {
   const inProgress = db
     .prepare(`select season from upcoming_games union select season from upcoming_bracket_pairings`)

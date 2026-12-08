@@ -5,7 +5,8 @@ import type { SeasonFranchise } from './db';
 import type { Column } from './bracket-columns';
 import type { Phase } from './current';
 import type { BracketKey } from './brackets';
-import type { Mark } from './seeding';
+import type { ClinchStatus, Mark } from './seeding';
+import type { PathBranch } from './paths';
 
 /** One line of the compact playoff picture, in seed order. */
 export interface PictureLine {
@@ -20,6 +21,37 @@ export interface PictureLine {
   /** Breakdown %, as a fraction. */
   breakdown: number | null;
   marks: Mark[];
+}
+
+/** One of the clinch grid's six columns for one franchise: Yes/Maybe/No, with Maybe's odds (a fraction). */
+export interface GridCell {
+  status: ClinchStatus;
+  odds: number;
+}
+
+/** One row of the clinch grid (#NN): every bracket outcome at once, not just the most telling mark. */
+export interface GridLine {
+  franchise: SeasonFranchise;
+  wins: number;
+  losses: number;
+  ties: number;
+  /** Breakdown %, as a fraction, or null while it isn't known yet. */
+  breakdown: number | null;
+  bye: GridCell;
+  division: GridCell;
+  playoffs: GridCell;
+  mediocreBowl: GridCell;
+  shitBowl: GridCell;
+  shitBowlBye: GridCell;
+}
+
+/** One bubble franchise's simplest paths to, or away from, a bracket still in doubt for it (#NN). */
+export interface PathLine {
+  franchise: SeasonFranchise;
+  bracket: BracketKey;
+  /** Its current odds of that bracket, a fraction strictly between 0 and 1. */
+  odds: number;
+  branches: PathBranch[];
 }
 
 export interface AwardLine {
@@ -57,6 +89,19 @@ export interface HomeData {
   names: Record<number, SeasonFranchise>;
   /** While the regular season is on. */
   picture: PictureLine[] | null;
+  /**
+   * The clinch grid (#NN): every franchise's odds of each bracket outcome, not
+   * just the picture's most-telling mark. In picture's order; null while the
+   * regular season isn't on, or once more than EXACT_LIMIT games remain
+   * (seeding.ts) — too far out for exact odds.
+   */
+  grid: GridLine[] | null;
+  /**
+   * Path to fruition (#NN): for every franchise still on the bubble (grid
+   * shows Maybe) for a bracket, its simplest remaining games either way. Null
+   * under the same conditions as grid; empty once nobody is on the bubble.
+   */
+  paths: PathLine[] | null;
   /** From the end of the regular season. */
   brackets: BracketView[];
   /** Leaders during the regular season, winners afterwards. */

@@ -1,7 +1,20 @@
 // The seeding and clinch module (ADR 0005, #34): playoffs.md's seeding and
 // tiebreaks, the playoff picture, clinch marks and the seed check.
 import { describe, expect, test } from 'vitest';
-import { checkSeeds, clinchMarks, placeOpeningPairings, playoffPicture, type Mark, type Place, type SeedingInput } from './seeding';
+import {
+  bracketOdds,
+  bracketOddsGiven,
+  checkSeeds,
+  clinchGrid,
+  clinchMarks,
+  clinchOdds,
+  EXACT_LIMIT,
+  placeOpeningPairings,
+  playoffPicture,
+  type Mark,
+  type Place,
+  type SeedingInput,
+} from './seeding';
 
 // Two divisions of four (A: 1-4, B: 5-8), a 3-team Playoffs (2 division
 // winners and 1 wildcard), a 2-team Mediocre Bowl and a 3-team Shit Bowl.
@@ -383,5 +396,179 @@ describe('placing a bracket’s opening-week pairings by seed', () => {
   test('a pairing the build already placed is kept as it is', () => {
     const placed = { week: 16, home: 2, away: 9, bracket: 'playoffs' as const, round: 2 };
     expect(placeOpeningPairings([placed], places, openings)).toEqual([placed]);
+  });
+});
+
+// ---------- bracket odds and the clinch grid ----------
+
+describe('bracket odds', () => {
+  // One division of four: 1 is the sole Playoffs spot; the Mediocre Bowl and
+  // Shit Bowl (2 spots) split the rest. 2 and 3 are tied before a game that
+  // settles which of them outranks the other, with nothing else in doubt.
+  const oneDivision = [1, 2, 3, 4].map((id) => ({ id, division: 'A' }));
+  const decider = (): SeedingInput => ({
+    franchises: oneDivision,
+    played: (
+      [
+        [1, 0], [1, 0], [1, 0], [1, 0], [0, 1],
+        [2, 0], [2, 0], [0, 2],
+        [3, 0], [3, 0], [0, 3],
+        [0, 4], [0, 4], [0, 4], [4, 0],
+      ] as [number, number][]
+    ).map(([w, l]) => ({ home: w, away: l, winner: w })),
+    remaining: [{ home: 2, away: 3 }],
+    breakdown: {},
+    brackets: { playoffs: 1, mediocre_bowl: 1, shit_bowl: 2 },
+  });
+
+  test('a remaining game that settles a bracket cutoff splits the odds between its two outcomes', () => {
+    const odds = bracketOdds(decider())!;
+    expect(odds[1]).toEqual({ playoffs: 1, mediocre_bowl: 0, shit_bowl: 0 });
+    expect(odds[2]).toEqual({ playoffs: 0, mediocre_bowl: 0.5, shit_bowl: 0.5 });
+    expect(odds[3]).toEqual({ playoffs: 0, mediocre_bowl: 0.5, shit_bowl: 0.5 });
+    expect(odds[4]).toEqual({ playoffs: 0, mediocre_bowl: 0, shit_bowl: 1 });
+    // Whichever wins takes the Mediocre Bowl spot; the loser joins 4 in the Shit Bowl.
+    for (const winner of [2, 3]) {
+      const loser = winner === 2 ? 3 : 2;
+      const played = [...decider().played, { home: 2, away: 3, winner }];
+      const picture = playoffPicture({ ...decider(), played, remaining: [] });
+      expect(picture.find((p) => p.franchise === winner)!.bracket).toBe('mediocre_bowl');
+      expect(picture.find((p) => p.franchise === loser)!.bracket).toBe('shit_bowl');
+    }
+  });
+
+  test('an unruled scissors-paper-rock tie that straddles a bracket cutoff is split the same way', () => {
+    // 2 and 3 finish level (no games left) with nothing to separate them but an
+    // unmade scissors-paper-rock ruling, for the same lone Mediocre Bowl spot.
+    const input: SeedingInput = {
+      franchises: oneDivision,
+      played: (
+        [
+          [1, 0], [1, 0], [1, 0],
+          [2, 0], [2, 0], [2, 0], [0, 2], [0, 2],
+          [3, 0], [3, 0], [3, 0], [0, 3], [0, 3],
+          [0, 4], [0, 4], [0, 4],
+        ] as [number, number][]
+      ).map(([w, l]) => ({ home: w, away: l, winner: w })),
+      remaining: [],
+      breakdown: {},
+      brackets: { playoffs: 1, mediocre_bowl: 1, shit_bowl: 2 },
+    };
+    expect(bracketOdds(input)).toEqual({
+      1: { playoffs: 1, mediocre_bowl: 0, shit_bowl: 0 },
+      2: { playoffs: 0, mediocre_bowl: 0.5, shit_bowl: 0.5 },
+      3: { playoffs: 0, mediocre_bowl: 0.5, shit_bowl: 0.5 },
+      4: { playoffs: 0, mediocre_bowl: 0, shit_bowl: 1 },
+    });
+    // A ruling settles it: the picture shows a crisp bracket each, matching whichever the ruling favours.
+    expect(bracketOdds({ ...input, spr: [[2, 3]] })).toEqual({
+      1: { playoffs: 1, mediocre_bowl: 0, shit_bowl: 0 },
+      2: { playoffs: 0, mediocre_bowl: 1, shit_bowl: 0 },
+      3: { playoffs: 0, mediocre_bowl: 0, shit_bowl: 1 },
+      4: { playoffs: 0, mediocre_bowl: 0, shit_bowl: 1 },
+    });
+  });
+
+  test('null once more than EXACT_LIMIT games remain', () => {
+    const many = Array.from({ length: EXACT_LIMIT + 1 }, (_, i) => ({ home: 1, away: 2 }));
+    expect(bracketOdds({ ...decider(), remaining: many })).toBeNull();
+  });
+
+  test('bracketOddsGiven settles down to one outcome once the deciding game is fixed', () => {
+    expect(bracketOddsGiven(decider(), new Map([[0, 2]]))).toEqual({
+      1: { playoffs: 1, mediocre_bowl: 0, shit_bowl: 0 },
+      2: { playoffs: 0, mediocre_bowl: 1, shit_bowl: 0 },
+      3: { playoffs: 0, mediocre_bowl: 0, shit_bowl: 1 },
+      4: { playoffs: 0, mediocre_bowl: 0, shit_bowl: 1 },
+    });
+  });
+
+  test('bracketOddsGiven is null for a fixed game not in remaining, or a franchise not in it', () => {
+    expect(bracketOddsGiven(decider(), new Map([[5, 2]]))).toBeNull();
+    expect(bracketOddsGiven(decider(), new Map([[0, 4]]))).toBeNull();
+  });
+
+  test('every franchise’s three bracket odds sum to 1', () => {
+    const odds = bracketOdds(decider())!;
+    for (const f of oneDivision) {
+      const w = odds[f.id];
+      expect(w.playoffs + w.mediocre_bowl + w.shit_bowl).toBeCloseTo(1, 9);
+    }
+  });
+
+  // The property: bracketOdds and clinchMarks always agree on what is certain.
+  const cases: [string, SeedingInput['franchises'], SeedingInput['brackets'], number, number, number][] = [
+    ['8 franchises, 1 week left', twoDivisions(), SMALL, 7, 1, 20],
+    ['8 franchises, 2 weeks left', twoDivisions(), SMALL, 7, 2, 10],
+    ['16 franchises, 1 week left', SIXTEEN, FORMAT_2026, 14, 1, 10],
+  ];
+  test.each(cases)('agrees with clinchMarks on what is certain: %s', (_name, franchises, brackets, weeks, left, seasons) => {
+    const rand = random(weeks * 1000 + left);
+    for (let s = 0; s < seasons; s++) {
+      const input = partPlayed(rand, franchises, brackets, weeks, left);
+      const marks = clinchMarks(input);
+      const odds = bracketOdds(input)!;
+      const grid = clinchGrid(input)!;
+      for (const f of franchises) {
+        const m = marks[f.id];
+        const w = odds[f.id];
+        if (m.includes('BYE') || m.includes('DIVISION') || m.includes('PLAYOFFS')) expect(w.playoffs).toBeCloseTo(1, 9);
+        if (m.includes('OUT')) expect(w.playoffs).toBeCloseTo(0, 9);
+        if (m.includes('SHIT BOWL')) expect(w.shit_bowl).toBeCloseTo(1, 9);
+        if (m.includes('SAFE')) expect(w.shit_bowl).toBeCloseTo(0, 9);
+        if (m.includes('BYE')) expect(grid[f.id].bye).toBe('yes');
+        if (m.includes('DIVISION')) expect(grid[f.id].division).toBe('yes');
+      }
+    }
+  });
+});
+
+describe('the clinch grid', () => {
+  test('every column but the one a franchise is already through to, or out of, reads Maybe while both are still open', () => {
+    const input: SeedingInput = {
+      franchises: [1, 2, 3, 4].map((id) => ({ id, division: 'A' })),
+      played: (
+        [
+          [1, 0], [1, 0], [1, 0], [1, 0], [0, 1],
+          [2, 0], [2, 0], [0, 2],
+          [3, 0], [3, 0], [0, 3],
+          [0, 4], [0, 4], [0, 4], [4, 0],
+        ] as [number, number][]
+      ).map(([w, l]) => ({ home: w, away: l, winner: w })),
+      remaining: [{ home: 2, away: 3 }],
+      breakdown: {},
+      brackets: { playoffs: 1, mediocre_bowl: 1, shit_bowl: 2 },
+    };
+    const grid = clinchGrid(input)!;
+    expect(grid[1]).toEqual({ bye: 'no', division: 'yes', playoffs: 'yes', mediocreBowl: 'no', shitBowl: 'no', shitBowlBye: 'no' });
+    expect(grid[2]).toEqual({ bye: 'no', division: 'no', playoffs: 'no', mediocreBowl: 'maybe', shitBowl: 'maybe', shitBowlBye: 'no' });
+    expect(grid[4]).toEqual({ bye: 'no', division: 'no', playoffs: 'no', mediocreBowl: 'no', shitBowl: 'yes', shitBowlBye: 'no' });
+  });
+
+  test('null once more than EXACT_LIMIT games remain', () => {
+    const many = Array.from({ length: EXACT_LIMIT + 1 }, () => ({ home: 1, away: 2 }));
+    expect(clinchGrid(league([[1, 2]], { remaining: many }))).toBeNull();
+  });
+
+  test('clinchOdds gives the odds the grid reduces to Yes/Maybe/No', () => {
+    const input: SeedingInput = {
+      franchises: [1, 2, 3, 4].map((id) => ({ id, division: 'A' })),
+      played: (
+        [
+          [1, 0], [1, 0], [1, 0], [1, 0], [0, 1],
+          [2, 0], [2, 0], [0, 2],
+          [3, 0], [3, 0], [0, 3],
+          [0, 4], [0, 4], [0, 4], [4, 0],
+        ] as [number, number][]
+      ).map(([w, l]) => ({ home: w, away: l, winner: w })),
+      remaining: [{ home: 2, away: 3 }],
+      breakdown: {},
+      brackets: { playoffs: 1, mediocre_bowl: 1, shit_bowl: 2 },
+    };
+    const odds = clinchOdds(input)!;
+    expect(odds[2]).toEqual({ bye: 0, division: 0, playoffs: 0, mediocreBowl: 0.5, shitBowl: 0.5, shitBowlBye: 0 });
+    const grid = clinchGrid(input)!;
+    expect(grid[2].mediocreBowl).toBe('maybe');
+    expect(grid[2].shitBowl).toBe('maybe');
   });
 });
