@@ -114,31 +114,26 @@ const GRID_COLSPAN = GRID_COLUMNS.length + 3;
                       {paths.length > 0 && (
                         <tr class="paths">
                           <td colspan={GRID_COLSPAN}>
-                            <details>
-                              <summary>
-                                Path to fruition: {paths.map((p, i) => <>{i > 0 && ', '}{BRACKET_NAMES[p.bracket]} ({pct(p.odds)})</>)}
-                              </summary>
-                              {paths.map((p) => (
-                                <>
-                                  {paths.length > 1 && <p class="head">{BRACKET_NAMES[p.bracket]}</p>}
-                                  <ul>
-                                    {p.branches.map((b) => (
-                                      <li>
-                                        {ownLine(b.own)}
-                                        <ul>
-                                          {b.leaves.map((l) => (
-                                            <li>
-                                              {leafLine(l.then) && `${leafLine(l.then)} → `}
-                                              <span class:list={[typeof l.settled === 'string' ? l.settled : undefined]}>{settledText(l.settled)}</span>
-                                            </li>
-                                          ))}
-                                        </ul>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </>
-                              ))}
-                            </details>
+                            {paths.map((p) => (
+                              <details>
+                                <summary>Path to fruition: {BRACKET_NAMES[p.bracket]} ({pct(p.odds)})</summary>
+                                <ul>
+                                  {p.branches.map((b) => (
+                                    <li>
+                                      {ownLine(b.own)}
+                                      <ul>
+                                        {b.leaves.map((l) => (
+                                          <li>
+                                            {leafLine(l.then) && `${leafLine(l.then)} → `}
+                                            <span class:list={[typeof l.settled === 'string' ? l.settled : undefined]}>{settledText(l.settled)}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </details>
+                            ))}
                           </td>
                         </tr>
                       )}
