@@ -105,6 +105,11 @@ table.t { width: 100%; font-size: 14px; }
 .t a:hover { text-decoration: underline; }
 .num { text-align: right; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 .t th.num { text-align: right; }
+
+/* Breakdown %'s own record (#NN), click the percentage to reveal it. */
+.num details.bk { display: inline; }
+.num details.bk summary { display: inline; cursor: pointer; list-style: none; text-decoration: underline dotted; }
+.num details.bk summary::-webkit-details-marker { display: none; }
 .t tr.dep td { color: var(--quiet); }
 .t tr.cut td { border-top: 2px solid var(--fg); }
 .t tr.now td:first-child { box-shadow: inset 3px 0 var(--accent); padding-left: 8px; }

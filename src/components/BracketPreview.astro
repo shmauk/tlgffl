@@ -1,0 +1,70 @@
+---
+// Today's projected first round per bracket (#NN): the byes and pairs the
+// seeds give right now, if the season ended today, each seed's odds of
+// holding it alongside it. The same columns as BracketColumns, one per
+// bracket rather than one per week, since there is only ever one round to
+// show before any game is actually played.
+import FranchiseLink from './FranchiseLink.astro';
+import type { SeasonFranchise } from '../lib/db';
+import type { FirstRound, Slot } from '../lib/predictor';
+import { BRACKET_NAMES } from '../lib/brackets';
+
+interface Props {
+  brackets: FirstRound[];
+  names: Record<number, SeasonFranchise>;
+  /** Each franchise's odds, as a fraction, of holding the seed shown. */
+  locked: Record<number, number | null | undefined>;
+}
+const { brackets, names, locked } = Astro.props;
+const name = (id: number) => names[id] ?? { id, name: String(id), teamName: String(id) };
+const pct = (s: Slot) => {
+  if (s.franchises.length > 1) return '';
+  const p = locked[s.franchises[0]];
+  return p === null || p === undefined ? '' : `${(p * 100).toFixed(0)}%`;
+};
+---
+
+<div class="cols">
+  {
+    brackets.map((b) => (
+      <div class="col">
+        <h4>{BRACKET_NAMES[b.bracket]}</h4>
+        {b.byes.map((s) => (
+          <div class="game">
+            <p>
+              <span>
+                <span class="seed">{s.seed}</span>{' '}
+                {s.franchises.map((id, i) => (
+                  <>
+                    {i > 0 && ' / '}
+                    <FranchiseLink franchise={name(id)} teamName={name(id).teamName} />
+                  </>
+                ))}{' '}
+                <span class="sub">bye</span>
+              </span>
+              <span class="num">{pct(s)}</span>
+            </p>
+          </div>
+        ))}
+        {b.pairs.map((pair) => (
+          <div class="game">
+            {pair.map((s) => (
+              <p>
+                <span>
+                  <span class="seed">{s.seed}</span>{' '}
+                  {s.franchises.map((id, i) => (
+                    <>
+                      {i > 0 && ' / '}
+                      <FranchiseLink franchise={name(id)} teamName={name(id).teamName} />
+                    </>
+                  ))}
+                </span>
+                <span class="num">{pct(s)}</span>
+              </p>
+            ))}
+          </div>
+        ))}
+      </div>
+    ))
+  }
+</div>

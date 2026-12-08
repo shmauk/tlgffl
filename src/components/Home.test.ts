@@ -41,9 +41,9 @@ const base: HomeData = {
 const regular: HomeData = {
   ...base,
   picture: [
-    { franchise: fr(1), bracket: 'playoffs', seed: 1, shared: false, wins: 4, losses: 0, ties: 0, breakdown: 0.8125, marks: ['PLAYOFFS'] },
-    { franchise: fr(2), bracket: 'playoffs', seed: 2, shared: false, wins: 3, losses: 1, ties: 0, breakdown: 0.6, marks: [] },
-    { franchise: fr(4), bracket: 'shit_bowl', seed: 1, shared: false, wins: 0, losses: 4, ties: 0, breakdown: 0.1, marks: ['SHIT BOWL'] },
+    { franchise: fr(1), bracket: 'playoffs', seed: 1, shared: false, wins: 4, losses: 0, ties: 0, breakdown: 0.8125, breakdownWins: 13, breakdownLosses: 3, breakdownTies: 0, marks: ['PLAYOFFS'], seedLockedIn: 1 },
+    { franchise: fr(2), bracket: 'playoffs', seed: 2, shared: false, wins: 3, losses: 1, ties: 0, breakdown: 0.6, breakdownWins: 9, breakdownLosses: 6, breakdownTies: 0, marks: [], seedLockedIn: 0.75 },
+    { franchise: fr(4), bracket: 'shit_bowl', seed: 1, shared: false, wins: 0, losses: 4, ties: 0, breakdown: 0.1, breakdownWins: 1, breakdownLosses: 9, breakdownTies: 0, marks: ['SHIT BOWL'], seedLockedIn: null },
   ],
   awards: [
     { award: { slug: 'nail-biter', name: 'Nail Biter', measure: 'Average margin (points)' }, franchises: [fr(2)], value: '9.54' },
@@ -123,6 +123,21 @@ describe('during the regular season', () => {
     expect(pic).toMatch(/<span class="bd dep"[^>]*>SHIT BOWL<\/span>/);
     // The Shit Bowl starts below a cut-off line.
     expect(pic.match(/<tr class="cut"/g)).toHaveLength(1);
+  });
+
+  test('Breakdown %’s own record is behind a click, in both the picture and the clinch grid', async () => {
+    const html = await render(regular);
+    const pic = row(html, 'Playoff picture');
+    expect(pic).toMatch(/<details class="bk"><summary>81\.3%<\/summary>\(13-3-0\)<\/details>/);
+    expect(pic).toMatch(/<details class="bk"><summary>60\.0%<\/summary>\(9-6-0\)<\/details>/);
+    expect(pic).toMatch(/<details class="bk"><summary>10\.0%<\/summary>\(1-9-0\)<\/details>/);
+  });
+
+  test('the picture shows a franchise’s odds of ending at its own seed, blank while that’s not known exactly', async () => {
+    const pic = row(await render(regular), 'Playoff picture');
+    expect(pic).toMatch(/Locked in %/);
+    expect(pic).toContain('100.0%');
+    expect(pic).toContain('75.0%');
   });
 
   test('award leaders take one line each; records set this season carry the badge', async () => {

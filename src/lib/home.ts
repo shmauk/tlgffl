@@ -7,6 +7,7 @@ import type { Phase } from './current';
 import type { BracketKey } from './brackets';
 import type { ClinchStatus, Mark } from './seeding';
 import type { PathBranch } from './paths';
+import type { FirstRound } from './predictor';
 
 /** One line of the compact playoff picture, in seed order. */
 export interface PictureLine {
@@ -20,7 +21,13 @@ export interface PictureLine {
   ties: number;
   /** Breakdown %, as a fraction. */
   breakdown: number | null;
+  /** Breakdown's own win-loss-tie record, behind the percentage. */
+  breakdownWins: number | null;
+  breakdownLosses: number | null;
+  breakdownTies: number | null;
   marks: Mark[];
+  /** Odds, as a fraction, that this exact seed is where the franchise ends up. Null while more than EXACT_LIMIT games remain. */
+  seedLockedIn: number | null;
 }
 
 /** One of the clinch grid's six columns for one franchise: Yes/Maybe/No, with Maybe's odds (a fraction). */
@@ -37,6 +44,10 @@ export interface GridLine {
   ties: number;
   /** Breakdown %, as a fraction, or null while it isn't known yet. */
   breakdown: number | null;
+  /** Breakdown's own win-loss-tie record, behind the percentage. */
+  breakdownWins: number | null;
+  breakdownLosses: number | null;
+  breakdownTies: number | null;
   bye: GridCell;
   division: GridCell;
   playoffs: GridCell;
@@ -102,6 +113,12 @@ export interface HomeData {
    * under the same conditions as grid; empty once nobody is on the bubble.
    */
   paths: PathLine[] | null;
+  /**
+   * Today's projected first round per bracket (#NN): the byes and pairs the
+   * seeds give right now, if the season ended today. Null while the regular
+   * season isn't on.
+   */
+  preview: FirstRound[] | null;
   /** From the end of the regular season. */
   brackets: BracketView[];
   /** Leaders during the regular season, winners afterwards. */

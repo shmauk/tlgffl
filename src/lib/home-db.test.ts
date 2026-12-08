@@ -41,15 +41,19 @@ describe('the regular season, week 3 final and week 4 being played', () => {
     // Breakdown; 5 and 6 likewise. Each division's loser is in the Shit Bowl and everyone else
     // in the Playoffs. With two weeks left, Group A's loser can only be 5: 3 can do no worse
     // than 2-3, 5 no better, and 3 beat 5. In Group B, 4 or 6 could still finish last.
-    const line = (id: number, bracket: string, seed: number, wins: number, breakdown: number, marks: string[]) =>
-      ({ franchise: team(id), bracket, seed, shared: false, wins, losses: 3 - wins, ties: 0, breakdown, marks });
+    // Breakdown compares each week's score against all 5 rivals: 3 weeks * 5 rivals = 15 games.
+    const line = (id: number, bracket: string, seed: number, wins: number, breakdown: number, marks: string[], seedLockedIn: number) =>
+      ({
+        franchise: team(id), bracket, seed, shared: false, wins, losses: 3 - wins, ties: 0, breakdown, marks, seedLockedIn,
+        breakdownWins: Math.round(breakdown * 15), breakdownLosses: 15 - Math.round(breakdown * 15), breakdownTies: 0,
+      });
     expect(data.picture).toEqual([
-      line(1, 'playoffs', 1, 3, 1, ['PLAYOFFS']),
-      line(2, 'playoffs', 2, 3, 0.8, ['PLAYOFFS']),
-      line(3, 'playoffs', 3, 2, 0.6, ['PLAYOFFS']),
-      line(4, 'playoffs', 4, 1, 0.4, []),
-      line(5, 'shit_bowl', 2, 0, 0.2, ['SHIT BOWL']),
-      line(6, 'shit_bowl', 1, 0, 0, []),
+      line(1, 'playoffs', 1, 3, 1, ['PLAYOFFS'], 0.5),
+      line(2, 'playoffs', 2, 3, 0.8, ['PLAYOFFS'], 0.25),
+      line(3, 'playoffs', 3, 2, 0.6, ['PLAYOFFS'], 0.5625),
+      line(4, 'playoffs', 4, 1, 0.4, [], 0.5625),
+      line(5, 'shit_bowl', 2, 0, 0.2, ['SHIT BOWL'], 0.375),
+      line(6, 'shit_bowl', 1, 0, 0, [], 0.625),
     ]);
   });
 
@@ -102,7 +106,10 @@ describe('the regular season, week 3 final and week 4 being played', () => {
   test('the clinch grid carries each franchise’s current record and Breakdown %, same as the picture', () => {
     for (const p of data.picture!) {
       const g = data.grid!.find((x) => x.franchise.id === p.franchise.id)!;
-      expect(g).toMatchObject({ wins: p.wins, losses: p.losses, ties: p.ties, breakdown: p.breakdown });
+      expect(g).toMatchObject({
+        wins: p.wins, losses: p.losses, ties: p.ties, breakdown: p.breakdown,
+        breakdownWins: p.breakdownWins, breakdownLosses: p.breakdownLosses, breakdownTies: p.breakdownTies,
+      });
     }
   });
 

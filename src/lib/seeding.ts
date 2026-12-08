@@ -616,6 +616,31 @@ export function clinchGrid(input: SeedingInput): Record<FranchiseId, ClinchGrid>
   return out;
 }
 
+/**
+ * Each franchise's odds, from 0 to 1, that the exact seed the playoff picture
+ * shows it today (its bracket and seed number) is where every tried outcome
+ * leaves it: 100% means locked in, not just a bracket. Exact up to
+ * EXACT_LIMIT remaining games; null beyond it.
+ */
+export function seedOdds(input: SeedingInput): Record<FranchiseId, number> | null {
+  if (input.remaining.length > EXACT_LIMIT) return null;
+  const current = new Map(playoffPicture(input).map((p) => [p.franchise, `${p.bracket}:${p.seed}`]));
+  const final = input.remaining.length === 0;
+  const ruled = sprResolve(input.spr ?? []);
+  const base = table(input, final);
+  const weight: Record<FranchiseId, number> = {};
+  for (const f of input.franchises) weight[f.id] = 0;
+  const games = 2 ** input.remaining.length;
+  for (let mask = 0; mask < games; mask++) {
+    const t = new Table(input, base.breakdown, base);
+    input.remaining.forEach((g, i) => t.add(g.home, g.away, (mask >> i) & 1 ? g.home : g.away));
+    walkResolutions(input, t, final, ruled, (places, _divisionWinners, w) => {
+      for (const p of places) if (current.get(p.franchise) === `${p.bracket}:${p.seed}`) weight[p.franchise] += w / games;
+    });
+  }
+  return weight;
+}
+
 const unseen = (): Seen => ({ playoffs: [false, false], division: [false, false], bye: [false, false], shit: [false, false] });
 
 const FACTS = ['playoffs', 'division', 'bye', 'shit'] as const;

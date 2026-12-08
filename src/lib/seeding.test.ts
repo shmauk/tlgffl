@@ -11,6 +11,7 @@ import {
   EXACT_LIMIT,
   placeOpeningPairings,
   playoffPicture,
+  seedOdds,
   type Mark,
   type Place,
   type SeedingInput,
@@ -520,6 +521,44 @@ describe('bracket odds', () => {
         if (m.includes('DIVISION')) expect(grid[f.id].division).toBe('yes');
       }
     }
+  });
+});
+
+describe('seed odds', () => {
+  const oneDivision = [1, 2, 3, 4].map((id) => ({ id, division: 'A' }));
+  const decider = (): SeedingInput => ({
+    franchises: oneDivision,
+    played: (
+      [
+        [1, 0], [1, 0], [1, 0], [1, 0], [0, 1],
+        [2, 0], [2, 0], [0, 2],
+        [3, 0], [3, 0], [0, 3],
+        [0, 4], [0, 4], [0, 4], [4, 0],
+      ] as [number, number][]
+    ).map(([w, l]) => ({ home: w, away: l, winner: w })),
+    remaining: [{ home: 2, away: 3 }],
+    breakdown: {},
+    brackets: { playoffs: 1, mediocre_bowl: 1, shit_bowl: 2 },
+  });
+
+  test('a franchise no remaining game can move is locked in at 100%', () => {
+    const odds = seedOdds(decider())!;
+    expect(odds[1]).toBe(1); // dominant, seed 1 either way the decider falls
+    expect(odds[4]).toBe(1); // hapless, the Shit Bowl's worst seed either way
+  });
+
+  test('a franchise whose seed rides on a remaining game is only as locked in as today’s placement survives it', () => {
+    const odds = seedOdds(decider())!;
+    // 2 and 3 are level today (their decider hasn't been played), so the picture
+    // splits them arbitrarily between the Mediocre Bowl and the Shit Bowl; each
+    // holds that placement in only one of the decider's two outcomes.
+    expect(odds[2]).toBeCloseTo(0.5, 9);
+    expect(odds[3]).toBeCloseTo(0.5, 9);
+  });
+
+  test('null once more than EXACT_LIMIT games remain', () => {
+    const many = Array.from({ length: EXACT_LIMIT + 1 }, () => ({ home: 1, away: 2 }));
+    expect(seedOdds({ ...decider(), remaining: many })).toBeNull();
   });
 });
 
