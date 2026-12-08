@@ -19,9 +19,11 @@ import {
   clinchOdds,
   EXACT_LIMIT,
   placeOpeningPairings,
+  seedOdds,
   type UpcomingPairing,
 } from './seeding';
 import { pathsToFruition } from './paths';
+import { firstRounds } from './predictor';
 
 const ukDate = (ms: number) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'long', year: 'numeric' }).format(
@@ -114,6 +116,7 @@ export function homeData(db: Db): HomeData | null {
   let picture: HomeData['picture'] = null;
   let grid: HomeData['grid'] = null;
   let paths: HomeData['paths'] = null;
+  let preview: HomeData['preview'] = null;
   if (phase === 'regular') {
     const seeds = seasonPicture(db, season);
     const lines = new Map(seasonStandings(db, season).map((s) => [s.franchise.id, s]));
@@ -121,6 +124,9 @@ export function homeData(db: Db): HomeData | null {
       const n = (s.breakdownWins ?? 0) + (s.breakdownLosses ?? 0) + (s.breakdownTies ?? 0);
       return s.breakdownWins === null || !n ? null : (s.breakdownWins + s.breakdownTies! / 2) / n;
     };
+    const input = seedingInput(db, season);
+    const seedLock = input && input.remaining.length > 0 && input.remaining.length <= EXACT_LIMIT ? seedOdds(input) : null;
+
     picture = (seeds?.places ?? []).flatMap((p) => {
       const s = lines.get(p.franchise);
       if (!s) return [];
@@ -128,11 +134,14 @@ export function homeData(db: Db): HomeData | null {
         franchise: s.franchise, bracket: p.bracket, seed: p.seed, shared: p.shared,
         wins: s.wins, losses: s.losses, ties: s.ties,
         breakdown: breakdownPct(s),
+        breakdownWins: s.breakdownWins, breakdownLosses: s.breakdownLosses, breakdownTies: s.breakdownTies,
         marks: seeds!.marks[p.franchise] ?? [],
+        seedLockedIn: seedLock?.[p.franchise] ?? null,
       }];
     });
 
-    const input = seedingInput(db, season);
+    if (input) preview = firstRounds(seeds?.places ?? [], input.brackets);
+
     if (input && input.remaining.length > 0 && input.remaining.length <= EXACT_LIMIT) {
       const odds = clinchOdds(input)!;
       const cg = clinchGrid(input)!;
@@ -147,6 +156,7 @@ export function homeData(db: Db): HomeData | null {
           franchise,
           wins: s.wins, losses: s.losses, ties: s.ties,
           breakdown: breakdownPct(s),
+          breakdownWins: s.breakdownWins, breakdownLosses: s.breakdownLosses, breakdownTies: s.breakdownTies,
           bye: cell(g.bye, o.bye),
           division: cell(g.division, o.division),
           playoffs: cell(g.playoffs, o.playoffs),
@@ -216,6 +226,7 @@ export function homeData(db: Db): HomeData | null {
     picture,
     grid,
     paths,
+    preview,
     brackets,
     awards: awardLines,
     records,

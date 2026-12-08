@@ -12,6 +12,7 @@ import Badge from './Badge.astro';
 import Notes from './Notes.astro';
 import StatsguruLink from './StatsguruLink.astro';
 import BracketColumns from './BracketColumns.astro';
+import BracketPreview from './BracketPreview.astro';
 import { BRACKET_CROWNS, BRACKET_NAMES, BRACKET_ORDER } from '../lib/brackets';
 import type { HomeData, PathLine } from '../lib/home';
 import { recordUrl, seasonUrl } from '../lib/urls';
@@ -25,6 +26,8 @@ const { season, phase } = data;
 const PHASE = { regular: 'Regular season', brackets: 'The brackets', 'off-season': 'Season over' } as const;
 const stamp = data.through === null ? `${data.updated}, week 1 not yet final` : `${data.updated}, through week ${data.through}`;
 const pct = (p: number | null) => (p === null ? '' : `${(p * 100).toFixed(1)}%`);
+const breakdownRecord = (l: { breakdownWins: number | null; breakdownLosses: number | null; breakdownTies: number | null }) =>
+  l.breakdownWins === null ? null : `${l.breakdownWins}-${l.breakdownLosses}-${l.breakdownTies}`;
 const ELIMINATED: Mark[] = ['OUT', 'SHIT BOWL'];
 const CROWNS = BRACKET_ORDER.map((key) => ({ key, label: BRACKET_CROWNS[key] }));
 
@@ -50,12 +53,15 @@ const ownLine = (own: { home: number; away: number; winner: number }[]) =>
 const leafLine = (then: { home: number; away: number; winner: number }[]) =>
   then.length ? `then ${then.map(gameLine).join(', ')}` : null;
 const settledText = (settled: 'in' | 'out' | number) =>
-  settled === 'in' ? 'in' : settled === 'out' ? 'out' : `${(settled * 100).toFixed(0)}% still open`;
+  settled === 'in' ? 'in' : settled === 'out' ? 'out' : `in ${(settled * 100).toFixed(0)}% of the ways the tiebreak could still fall`;
 // Grouped by franchise, so the clinch grid can expand each bubble team's row
 // into its path to fruition, rather than listing it as a separate section.
 const pathsByFranchise = new Map<number, PathLine[]>();
 for (const p of data.paths ?? []) pathsByFranchise.set(p.franchise.id, [...(pathsByFranchise.get(p.franchise.id) ?? []), p]);
 const GRID_COLSPAN = GRID_COLUMNS.length + 3;
+
+// The projected first round (#NN), reusing the picture's own seed-lock odds.
+const lockedIn = Object.fromEntries((data.picture ?? []).map((l) => [l.franchise.id, l.seedLockedIn]));
 ---
 
 <Row label="This season" sub={PHASE[phase]}>
@@ -68,18 +74,27 @@ const GRID_COLSPAN = GRID_COLUMNS.length + 3;
     <Row label="Playoff picture" sub="Seeds as they stand">
       <table class="t">
         <thead>
-          <tr><th class="num">Seed</th><th>Franchise</th><th class="num">W-L-T</th><th class="num">Breakdown %</th><th>Bracket</th></tr>
+          <tr><th class="num">Seed</th><th class="num">Locked in %</th><th>Franchise</th><th class="num">W-L-T</th><th class="num">Breakdown %</th><th>Bracket</th></tr>
         </thead>
         <tbody>
           {data.picture.map((l, i, all) => (
             <tr class={i > 0 && all[i - 1].bracket !== l.bracket ? 'cut' : undefined}>
               <td class="num">{`${l.shared ? '=' : ''}${l.seed}`}</td>
+              <td class="num">{pct(l.seedLockedIn)}</td>
               <td>
                 <FranchiseLink franchise={l.franchise} teamName={l.franchise.teamName} />
                 {l.marks.map((m) => <Badge kind={ELIMINATED.includes(m) ? 'eliminated' : 'clinch'}>{m}</Badge>)}
               </td>
               <td class="num">{`${l.wins}-${l.losses}-${l.ties}`}</td>
-              <td class="num">{pct(l.breakdown)}</td>
+              <td class="num">
+                {breakdownRecord(l) ? (
+                  <details class="bk">
+                    <summary>{pct(l.breakdown)}</summary>({breakdownRecord(l)})
+                  </details>
+                ) : (
+                  pct(l.breakdown)
+                )}
+              </td>
               <td>{BRACKET_NAMES[l.bracket]}</td>
             </tr>
           ))}
@@ -108,7 +123,15 @@ const GRID_COLSPAN = GRID_COLUMNS.length + 3;
                       <tr class={paths.length > 0 ? 'has-paths' : undefined}>
                         <td><FranchiseLink franchise={g.franchise} teamName={g.franchise.teamName} /></td>
                         <td class="num">{`${g.wins}-${g.losses}-${g.ties}`}</td>
-                        <td class="num">{pct(g.breakdown)}</td>
+                        <td class="num">
+                          {breakdownRecord(g) ? (
+                            <details class="bk">
+                              <summary>{pct(g.breakdown)}</summary>({breakdownRecord(g)})
+                            </details>
+                          ) : (
+                            pct(g.breakdown)
+                          )}
+                        </td>
                         {GRID_COLUMNS.map((c) => <td class:list={['num', g[c.key].status]}>{cellText(g[c.key])}</td>)}
                       </tr>
                       {paths.length > 0 && (
@@ -158,6 +181,23 @@ const GRID_COLSPAN = GRID_COLUMNS.length + 3;
           </>
         )
       }
+    </Row>
+  )
+}
+
+{
+  data.preview && data.preview.length > 0 && (
+    <Row label="Projected brackets" sub="First round, if the season ended today">
+      <BracketPreview brackets={data.preview} names={data.names} locked={lockedIn} />
+      <Notes
+        notes={[
+          {
+            text: 'Byes and first-round matchups from today’s seeds. The percentage is each seed’s own odds of ' +
+              'holding it (the picture’s Locked in %) — not who is likelier to win the game. The Mediocre Bowl is a ' +
+              'single best-of-three series between seeds 8 and 9, not a bracket, so it never has a bye.',
+          },
+        ]}
+      />
     </Row>
   )
 }

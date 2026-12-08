@@ -119,6 +119,27 @@ export interface Projection {
   brackets: FirstRound[];
 }
 
+/** A seeding's first round, bracket by bracket: the bye seeds, then the games, outside-in. */
+export function firstRounds(places: Place[], sizes: SeedingInput['brackets']): FirstRound[] {
+  const slot = (p: Place): Slot => ({
+    seed: p.seed,
+    franchises: p.level.length ? [p.franchise, ...p.level].sort((a, b) => a - b) : [p.franchise],
+  });
+  return BRACKET_ORDER.filter((b) => sizes[b] > 0).map((bracket): FirstRound => {
+    const slots = places
+      .filter((p) => p.bracket === bracket)
+      .sort((a, b) => a.seed - b.seed || a.franchise - b.franchise)
+      .map(slot);
+    const bye = byes(slots.length);
+    const rest = slots.slice(bye);
+    return {
+      bracket,
+      byes: slots.slice(0, bye),
+      pairs: Array.from({ length: Math.floor(rest.length / 2) }, (_, i) => [rest[i], rest[rest.length - 1 - i]]),
+    };
+  });
+}
+
 /** Whether two lists hold the same franchises. */
 export const sameSet = (a: FranchiseId[], b: FranchiseId[]) => a.length === b.length && a.every((f) => b.includes(f));
 
@@ -158,30 +179,13 @@ export function project(data: PredictorData, scenario: Scenario): Projection {
       if (!records[f]) continue;
       records[f][g.winner === null ? 2 : g.winner === f ? 0 : 1]++;
     }
-  const slot = (p: Place): Slot => ({
-    seed: p.seed,
-    franchises: p.level.length ? [p.franchise, ...p.level].sort((a, b) => a - b) : [p.franchise],
-  });
-  const brackets = BRACKET_ORDER.filter((b) => base.brackets[b] > 0).map((bracket): FirstRound => {
-    const slots = places
-      .filter((p) => p.bracket === bracket)
-      .sort((a, b) => a.seed - b.seed || a.franchise - b.franchise)
-      .map(slot);
-    const bye = byes(slots.length);
-    const rest = slots.slice(bye);
-    return {
-      bracket,
-      byes: slots.slice(0, bye),
-      pairs: Array.from({ length: Math.floor(rest.length / 2) }, (_, i) => [rest[i], rest[rest.length - 1 - i]]),
-    };
-  });
   return {
     scenario: { picks: scenario.picks, spr: applied },
     input: base,
     places,
     records,
     groups: [...applied.map((order) => ({ members: [...order].sort((a, b) => a - b), order })), ...open.map((members) => ({ members, order: null }))],
-    brackets,
+    brackets: firstRounds(places, base.brackets),
   };
 }
 
