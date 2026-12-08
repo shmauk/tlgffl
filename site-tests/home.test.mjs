@@ -63,8 +63,8 @@ test('the regular season’s last stretch shows the clinch grid and path to frui
   }
   assert.match(picture, /<h3>Clinch grid<\/h3>/);
   assert.match(picture, /<table class="t cg">/);
-  // Path to fruition only lists franchises still genuinely on the bubble for a bracket.
-  if (/Path to fruition/.test(picture)) assert.match(picture, /<div class="paths">/);
+  // Path to fruition is folded into the bubble team's own row, not a separate section.
+  if (/Path to fruition/.test(picture)) assert.match(picture, /<tr class="paths">/);
 });
 
 test('a season in progress says so under its title, through its latest final week', () => {
