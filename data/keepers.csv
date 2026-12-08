@@ -9,10 +9,9 @@
 # draft or, for an NFL.com season, in data/nfl_drafts.csv:
 # python -m recordbook.validate checks the pick exists.
 #
-# 2021-2023 come from the Keeper Pick column of the league's draft boards,
-# confirmed by the league (#38). 2024's column was copied over from 2023 and
-# can't be trusted, so 2024 is not yet recorded. Nobody recorded keepers
-# before 2021.
+# 2021-2024 come from the league's draft boards, confirmed by the league
+# (#38); 2024's Keeper Pick column was copied over from 2023, so its keepers
+# are from the league's own list instead. Nobody recorded keepers before 2021.
 #
 # A season with no rows here has its keepers "not yet recorded": the site
 # says so, Statsguru can't tell its kept picks from drafted ones, and Draft
@@ -52,6 +51,18 @@ season,franchise_id,nfl_player_id,round
 2023,17,8146,7
 2023,18,8136,6
 2023,19,7525,4
+2024,2,6813,2
+2024,3,8150,12
+2024,6,8130,7
+2024,7,2749,5
+2024,9,5967,5
+2024,10,11583,5
+2024,11,1479,4
+2024,13,8134,8
+2024,16,9508,4
+2024,17,5045,5
+2024,18,7569,6
+2024,19,4950,5
 2025,1,9224,3
 2025,2,11584,6
 2025,3,11631,5

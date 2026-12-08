@@ -364,8 +364,11 @@ describe('the draft-picks subject (drafts from 2017, keepers from 2021)', () => 
       season: 2017, pick: 1, round: 1, franchise: { id: 14 }, slotFranchise: { id: 14 },
       player: { id: '536', name: 'Antonio Brown', position: 'WR' }, kept: null,
     });
-    // Keepers are recorded for 2021-23; 2024's are still to come, and before 2021 nobody recorded them.
-    expect(notes).toContainEqual({ kind: 'keepersUnrecorded', seasons: [2024] });
+    // Keepers are recorded from 2021, and before 2021 nobody recorded them, so no season is unrecorded.
+    expect(notes.find((n) => n.kind === 'keepersUnrecorded')).toBeUndefined();
+    expect(picks({ seasons: [2024], kept: 'kept' }).find((r) => r.franchise.id === 2)).toMatchObject({
+      round: 2, player: { name: 'Jonathan Taylor' },
+    });
     expect(picks({ seasons: [2021], kept: 'kept' })).toHaveLength(12);
     expect(picks({ seasons: [2023], kept: 'kept' }).find((r) => r.franchise.id === 8)).toMatchObject({
       round: 3, player: { name: 'Amon-Ra St. Brown' },
