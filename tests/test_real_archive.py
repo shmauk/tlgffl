@@ -252,9 +252,9 @@ def test_each_award_exists_for_exactly_its_seasons(db):
         for (slug,) in db.execute("select slug from awards").fetchall()}
     assert seasons == {"nail-biter": games, "standard-deviation": games, "heartbreaker": games,
                        "lucky-duck": games, "pick-a-lane": everything, "one-man-army": [2025],
-                       "draft-dodger": [], "highest-failed-bid": [2025], "most-overpaid": [2025]}
-    # Draft Dodger needs 2025's keeper list (#37).
-    assert db.execute("select award, season from award_unknowns").fetchall() == [("draft-dodger", 2025)]
+                       "draft-dodger": [2025], "highest-failed-bid": [2025], "most-overpaid": [2025]}
+    # Draft Dodger needs a season's keeper list (#37); 2025's is recorded (#42).
+    assert db.execute("select award, season from award_unknowns").fetchall() == []
 
 
 def test_both_sleeper_drafts_have_every_pick_and_their_traded_picks(db):
