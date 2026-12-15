@@ -2,8 +2,9 @@
 // The site shell (#14, #21): the site name linking home, then the menu, on
 // every page. The menu, Home first (#53), marks the section the page belongs to. The footer
 // carries the build's "updated <date>" stamp (#26) and how to report a
-// mistake (#19, #39).
+// mistake (#19, #39). Every franchise link carries its badge (#52).
 import '../styles/swiss.css';
+import { badgeCss, badges } from '../lib/badges';
 import { HOME_URL, MENU, NEW_ISSUE_URL } from '../lib/urls';
 import { buildDate } from '../lib/current';
 import { open } from '../lib/database';
@@ -15,6 +16,7 @@ const db = open();
 const { title } = Astro.props;
 const path = Astro.url.pathname;
 const stamp = buildDate(db);
+const badgeStyles = badgeCss(badges(db));
 // Home is the home page alone; every other section is its path and below.
 const isCurrent = (href: string) => (href === HOME_URL ? path === HOME_URL : path.startsWith(href));
 ---
@@ -26,6 +28,7 @@ const isCurrent = (href: string) => (href === HOME_URL ? path === HOME_URL : pat
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>{title} · The Fantasy League</title>
+    <style is:inline set:html={badgeStyles}></style>
   </head>
   <body>
     <header class="top">

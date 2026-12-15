@@ -43,6 +43,14 @@ def test_departed_franchises(db):
         ("Mooreccan chicken with rice",)]
 
 
+def test_every_badge_in_emoji_csv_reaches_its_franchise(db):
+    # #52: 17 badges; the three departed NFL.com-only franchises have none.
+    assert db.execute("select count(emoji) from franchises").fetchone() == (17,)
+    assert db.execute("select name from franchises where emoji is null order by id").fetchall() == [
+        ("London Tanqs",), ("The Claireville Cougars",), ("Mooreccan chicken with rice",)]
+    assert db.execute("select emoji from franchises where name = 'The Fishies'").fetchone() == ("🐟",)
+
+
 def test_seasons_run_2012_to_the_current_season_without_the_phantom_nfl_2025(db):
     rows = db.execute("select year, era, team_count from seasons order by year").fetchall()
     assert rows[0] == (2012, "nfl.com", 10)

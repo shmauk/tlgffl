@@ -2,7 +2,8 @@
 # which have left the league can still carry one - they were never on a Sleeper
 # roster, so there was nowhere to put it.
 #
-# Blank or absent means the franchise renders with a faded placeholder.
+# The site shows the badge before every link to the franchise (#52). Blank or
+# absent means the franchise renders with a faded placeholder.
 franchise,emoji
 AT Football Team,🚜
 Bearnaise Dynamics,🧨
