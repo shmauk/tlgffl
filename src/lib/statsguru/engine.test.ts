@@ -303,7 +303,7 @@ describe('the draft-picks subject (drafts from 2025)', () => {
     expect(rows).toHaveLength(224);
     expect(rows[0]).toMatchObject({
       season: 2025, pick: 1, round: 1, franchise: { id: 19 }, slotFranchise: { id: 19 },
-      player: { id: CHASE, name: "Ja'Marr Chase", position: 'WR' }, kept: null,
+      player: { id: CHASE, name: "Ja'Marr Chase", position: 'WR' }, kept: false,
     });
     // Pick value: the points he went on to score in the picking franchise's starting lineups that season.
     expect(rows[0].value).toBe(217);
@@ -340,12 +340,14 @@ describe('the draft-picks subject (drafts from 2025)', () => {
     expect(allen).toMatchObject({ n: 1, dr: 1, kc: 0, top: { season: 2025, pick: 22 }, franchises: [{ id: 16 }] });
   });
 
-  test("keepers can't be told from drafted picks until the season's keepers are recorded", () => {
+  test("a season's kept picks are told from drafted ones once its keepers are recorded", () => {
     const { notes } = run({ subject: 'pick', seasons: [2025] });
     expect(notes).toContainEqual({ kind: 'drafts', firstSeason: 2025 });
-    // data/keepers.csv records no 2025 keepers yet.
-    expect(notes).toContainEqual({ kind: 'keepersUnrecorded', seasons: [2025] });
-    expect(picks({ kept: 'kept' })).toEqual([]);
+    // data/keepers.csv records 2025's ten keepers (#42).
+    expect(notes).not.toContainEqual(expect.objectContaining({ kind: 'keepersUnrecorded' }));
+    const kept = picks({ kept: 'kept' });
+    expect(kept).toHaveLength(10);
+    expect(kept.find((r) => r.franchise.id === PUFFINS)).toMatchObject({ round: 5, player: { name: 'Brian Thomas Jr.' } });
   });
 
   test('an NFL.com-era scope has no picks, and explains why', () => {
