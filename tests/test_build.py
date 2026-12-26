@@ -27,6 +27,16 @@ def test_a_franchise_is_shown_by_its_latest_name_and_hand_kept_tables_may_use_ei
     assert query(db, "select position, franchise_id from scissors_paper_rock") == [(1, 1), (2, 3)]
 
 
+def test_a_franchise_carries_its_badge_by_either_name(archive, tmp_path):
+    # #52: by franchise name or filed name; blank or absent is no badge.
+    write_csv(archive / "emoji.csv", ["franchise", "emoji"],
+              [("Alpha Two", "🅰️"), ("Charlie Sleeper", "🐊"), ("Bravo", "")])
+    db = tmp_path / "league.sqlite"
+    build(archive, db)
+    assert query(db, "select id, emoji from franchises order by id") == [
+        (1, "🅰️"), (2, None), (3, "🐊"), (4, None)]
+
+
 def test_franchise_problems_fail_the_build_together(archive, tmp_path):
     write_nfl_season(archive, 2014, [team(1, 999, "Stranger", (1, 0, 0)), team(2, 998, "Other", (0, 1, 0))])
     with pytest.raises(BuildError, match=r"2014 NFL.com team 1 \(owner 999\).*\n.*2014 NFL.com team 2 \(owner 998\)"):
