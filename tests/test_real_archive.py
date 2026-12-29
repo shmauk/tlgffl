@@ -24,6 +24,14 @@ def scored_regular_weeks_2026():
     return min((league.get("settings") or {}).get("last_scored_leg") or 0, 14)
 
 
+def scored_bracket_weeks_2026():
+    """How many of 2026's three bracket weeks (15-17) are final."""
+    league = json.loads((DATA / "sleeper" / "2026-league.json").read_text(encoding="utf-8"))
+    if league.get("status") == "complete":
+        return 3
+    return max(0, min((league.get("settings") or {}).get("last_scored_leg") or 0, 17) - 14)
+
+
 @pytest.fixture(scope="module")
 def db(tmp_path_factory):
     out = tmp_path_factory.mktemp("build") / "league.sqlite"
@@ -57,6 +65,15 @@ def test_redacted_and_pending_names_stay_team_names_only(db):
     assert db.execute("select f.name from team_names t join franchises f on f.id = t.franchise_id "
                       "where t.season = 2019 and t.team_name = '[name redacted]'").fetchall() == [
         ("Burnaise Dynamics",)]
+
+
+def test_2026s_mediocre_bowl_counts_the_game_sleeper_never_paired(db):
+    # Week 16: Sleeper gave AT Football Team another opponent and Not Enough Cooks none (ADR 0007).
+    if scored_bracket_weeks_2026() < 2:
+        pytest.skip("week 16 isn't final in the snapshot")
+    assert db.execute("select week, home_franchise_id, home_points, away_franchise_id, away_points from games "
+                      "where season = 2026 and bracket = 'mediocre_bowl' and week < 17 order by week").fetchall() == [
+        (15, 15, 91.84, 17, 78.28), (16, 15, 113.12, 17, 69.98)]
 
 
 def test_every_season_has_a_format(db):
@@ -107,7 +124,9 @@ def test_playoffs_games_follow_the_bracket_and_drop_placement_pairings(db):
     counts = db.execute("select season, count(*), count(home_points) from games "
                         "where bracket = 'playoffs' group by season").fetchall()
     assert counts == [*[(y, 3, 3) for y in (2012, 2013, 2014)], *[(y, 5, 5) for y in range(2015, 2021)],
-                      (2021, 5, 4), *[(y, 5, 0) for y in (2022, 2023, 2024)], (2025, 5, 5)]
+                      (2021, 5, 4), *[(y, 5, 0) for y in (2022, 2023, 2024)], (2025, 5, 5),
+                      # 7 teams from 2026: 3 games, then 2, then the final.
+                      *([(2026, n, n)] if (n := sum((3, 2, 1)[:scored_bracket_weeks_2026()])) else [])]
     # 2022's final: SERPION beat Kurlewis (Kurlewless then), score lost.
     assert db.execute(
         "select f.name, a.name, w.name, g.home_points from games g "
@@ -116,7 +135,7 @@ def test_playoffs_games_follow_the_bracket_and_drop_placement_pairings(db):
         "where g.season = 2022 and g.bracket = 'playoffs' and g.round = 3").fetchall() == [
         ("SERPION", "Kurlewis", "SERPION", None)]
     # 2015: seed 6 beat seed 1 in the semis and met seed 2 in the final; the
-    # 1 v 4 third-place pairing that week is filler.
+    # 1 v 4 third-place pairing that week isn't a game.
     final = db.execute(
         "select g.round, f.name, g.home_points, a.name, g.away_points from games g "
         "join franchises f on f.id = g.home_franchise_id join franchises a on a.id = g.away_franchise_id "
@@ -158,8 +177,8 @@ def test_2025s_transactions_and_waiver_claims(db):
                       "order by won").fetchall() == [(0, 231), (1, 217)]
 
 
-def test_2025s_games_follow_the_hand_kept_bracket_assignment(db):
-    # Sleeper made 6, 7 and 6 pairings in weeks 15-17; 6 of them are filler.
+def test_2025s_games_are_the_hand_kept_bracket_games(db):
+    # Sleeper made 6, 7 and 6 pairings in weeks 15-17; 6 of them aren't games.
     assert db.execute("select week, bracket, count(*) from games where season = 2025 and phase = 'bracket' "
                       "group by week, bracket order by week, bracket").fetchall() == [
         (15, "playoffs", 2), (15, "shit_bowl", 2),
@@ -245,14 +264,15 @@ def test_every_division_since_2015_resolves_to_a_lineage_within_its_realignment(
     assert len([s for s in spans if s[1] == 2023]) == 4
 def test_each_award_exists_for_exactly_its_seasons(db):
     # #33: game awards 2012-21 and 2025 (fully covered seasons); Pick a Lane
-    # 2012 on; the Sleeper-only awards 2025 on. 2026's regular season isn't over.
-    games, everything = [*range(2012, 2022), 2025], list(range(2012, 2026))
+    # 2012 on; the Sleeper-only awards 2025 on. 2026 joins once its regular season is over.
+    now = [2026] if scored_regular_weeks_2026() == 14 else []
+    games, everything = [*range(2012, 2022), 2025, *now], [*range(2012, 2026), *now]
     seasons = {slug: sorted(s for (s,) in db.execute(
         "select distinct season from award_results where award = ?", (slug,)))
         for (slug,) in db.execute("select slug from awards").fetchall()}
     assert seasons == {"nail-biter": games, "standard-deviation": games, "heartbreaker": games,
-                       "lucky-duck": games, "pick-a-lane": everything, "one-man-army": [2025],
-                       "draft-dodger": [], "highest-failed-bid": [2025], "most-overpaid": [2025]}
+                       "lucky-duck": games, "pick-a-lane": everything, "one-man-army": [2025, *now],
+                       "draft-dodger": now, "highest-failed-bid": [2025, *now], "most-overpaid": [2025, *now]}
     # Draft Dodger needs 2025's keeper list (#37).
     assert db.execute("select award, season from award_unknowns").fetchall() == [("draft-dodger", 2025)]
 

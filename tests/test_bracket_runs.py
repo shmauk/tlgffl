@@ -70,7 +70,7 @@ def series_season(sleeper, through):
              5: [(4, 95.0, 5, 90.0)]}
     write_sleeper_league(sleeper, 2025, weeks, DIVISIONS, totals=TOTALS, last_scored_leg=through,
                          status="complete" if through == 5 else "in_season")
-    write_sleeper_brackets(sleeper, [*BRACKETS[:2], *[(2025, w, 4, 5, "mediocre_bowl", 1) for w in (3, 4, 5)]])
+    write_sleeper_brackets(sleeper, [*BRACKETS, *[(2025, w, 4, 5, "mediocre_bowl", 1) for w in (3, 4, 5)]])
     f = fmt(6, 2, (2, [3]), shit_bowl=(2, [3]), divisions=2, realignment=2025)
     f["brackets"]["mediocre_bowl"] = {"size": 2, "weeks": [3, 4, 5], "series": "best of three"}
     write_formats(sleeper, {2025: f})
@@ -94,8 +94,7 @@ def test_winning_a_shit_bowl_game_escapes_it_and_winning_its_final_is_runner_up(
     # and escapes; roster 4 has a bye. Week 4: roster 4 beats roster 2 80-70.
     weeks = {**WEEKS, 4: [(1, 0.0, 6, 0.0), (2, 70.0, 4, 80.0), (3, 0.0, 5, 0.0)]}
     write_sleeper_league(sleeper, 2025, weeks, DIVISIONS, totals=TOTALS)
-    write_sleeper_brackets(sleeper, [*BRACKETS, (2025, 4, 1, 6, "filler", ""), (2025, 4, 2, 4, "shit_bowl", 2),
-                                     (2025, 4, 3, 5, "filler", "")])
+    write_sleeper_brackets(sleeper, [*BRACKETS, (2025, 4, 2, 4, "shit_bowl", 2)])
     write_formats(sleeper, {2025: fmt(6, 2, (2, [3]), shit_bowl=(3, [3, 4]), divisions=2, realignment=2025)})
     assert [r for r in runs(built(sleeper, tmp_path), 2025) if r[0] == "shit_bowl"] == [
         ("shit_bowl", "Sleeper 2", 2, "crowned", "derived"),
@@ -109,9 +108,7 @@ def tied_shit_bowl(sleeper, advanced=""):
     weeks = {**WEEKS, 3: [WEEKS[3][0], (2, 55.0, 3, 55.0), WEEKS[3][2]],
              4: [(1, 0.0, 6, 0.0), (2, 70.0, 4, 80.0), (3, 0.0, 5, 0.0)]}
     write_sleeper_league(sleeper, 2025, weeks, DIVISIONS, totals=TOTALS)
-    write_sleeper_brackets(sleeper, [BRACKETS[0], (2025, 3, 2, 3, "shit_bowl", 1, advanced), BRACKETS[2],
-                                     (2025, 4, 1, 6, "filler", ""), (2025, 4, 2, 4, "shit_bowl", 2),
-                                     (2025, 4, 3, 5, "filler", "")])
+    write_sleeper_brackets(sleeper, [BRACKETS[0], (2025, 3, 2, 3, "shit_bowl", 1, advanced), (2025, 4, 2, 4, "shit_bowl", 2)])
     write_formats(sleeper, {2025: fmt(6, 2, (2, [3]), shit_bowl=(3, [3, 4]), divisions=2, realignment=2025)})
 
 
@@ -136,8 +133,7 @@ def test_a_tied_final_crowns_the_franchise_recorded_as_advancing(sleeper, tmp_pa
     # Week 4's Shit Bowl final is a 75-75 tie, and roster 4 stays in: it is the Shit Bowl winner.
     weeks = {**WEEKS, 4: [(1, 0.0, 6, 0.0), (2, 75.0, 4, 75.0), (3, 0.0, 5, 0.0)]}
     write_sleeper_league(sleeper, 2025, weeks, DIVISIONS, totals=TOTALS)
-    write_sleeper_brackets(sleeper, [*BRACKETS, (2025, 4, 1, 6, "filler", ""), (2025, 4, 2, 4, "shit_bowl", 2, 4),
-                                     (2025, 4, 3, 5, "filler", "")])
+    write_sleeper_brackets(sleeper, [*BRACKETS, (2025, 4, 2, 4, "shit_bowl", 2, 4)])
     write_formats(sleeper, {2025: fmt(6, 2, (2, [3]), shit_bowl=(3, [3, 4]), divisions=2, realignment=2025)})
     db = built(sleeper, tmp_path)
     assert [r for r in runs(db, 2025) if r[0] == "shit_bowl"] == [

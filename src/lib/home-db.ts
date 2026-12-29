@@ -1,7 +1,7 @@
 // The current season (#35) from the league database: everything the home
 // page shows. Which season is current, and its phase, the Python build decided
 // (src/lib/current.ts). Build time only. Only final games have scores; the week being played comes from
-// the pairings Sleeper has made, which never carry one.
+// Sleeper's pairings or, in the brackets, the league's own games, which never carry one.
 import { bracketWinners, seasonFormats, seasonFranchise, seasonGames, seasonStandings, type SeasonFranchise } from './db';
 import type { Db } from './database';
 import { awardLeaders, awardValue, awards, awardWinners } from './awards';
@@ -45,7 +45,7 @@ function seasonNames(db: Db, season: number): Record<number, SeasonFranchise> {
 /**
  * The bracket-week pairings still to play in a week, as the build placed them
  * (recordbook/sleeper.py), with a bracket's opening-week pairings placed by
- * seed (the seeding module, ADR 0005). Filler is left out.
+ * seed (the seeding module, ADR 0005). Pairings that aren't games are left out.
  */
 function bracketPairings(db: Db, season: number, week: number, specs: BracketSpec[]): Pairing[] {
   const picture = seasonPicture(db, season);

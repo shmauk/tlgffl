@@ -35,8 +35,8 @@ The same workflow runs every morning at 06:00 UTC (after Monday night's game) an
 hand (`workflow_dispatch`). It fetches Sleeper, runs the privacy check on `data/`, commits the
 snapshot straight to `main` as `github-actions[bot]` if anything changed (a quiet day commits
 nothing), then builds and deploys that commit. A failing build deploys nothing and fails the run,
-with a note in the run summary; the likeliest cause in the brackets is a newly scored bracket week
-missing from `data/sleeper_brackets.csv`.
+with a note in the run summary; the likeliest cause in the brackets is a newly scored week whose
+games aren't in `data/sleeper_brackets.csv`.
 
 ```bash
 .venv/bin/python -m recordbook.schedule [--today YYYY-MM-DD]   # would today's scheduled run refresh?
@@ -110,15 +110,17 @@ the UK date unless `python -m recordbook.build --today YYYY-MM-DD` says otherwis
 "Updated <date>" stamp is that date. Records, the season pages, the predictor and the home page all
 read it, and a season counts as finished (for career and bracket records) once it reaches its
 off-season. Only final weeks
-have scores; the week being played shows Sleeper's pairings. Until a bracket-week pairing has its
-row in `data/sleeper_brackets.csv`, the build places it from the bracket games already played (a
-franchise still in a bracket plays its next round); a bracket's opening-week pairings, which only
-the seeds can place, are placed by the seeding module.
+have scores. The regular-season week being played shows Sleeper's pairings, and a bracket week shows
+the league's games from `data/sleeper_brackets.csv`. Until a bracket has its rows for the week, the
+build places Sleeper's pairings from the bracket games already played (a franchise still in a
+bracket plays its next round); a bracket's opening-week pairings, which only the seeds can place,
+are placed by the seeding module.
 
-Three hand-kept tables go with it. `data/sleeper_brackets.csv` assigns every pairing Sleeper made in
-a bracket week to the Playoffs, the Shit Bowl, the Mediocre Bowl or `filler` (never a game), since
-Sleeper's winners and losers brackets don't match the league's three; a missing or stale row fails
-the build. `data/sleeper_adjustments.csv` explains, to the point, any gap between Sleeper's roster
+Three hand-kept tables go with it. `data/sleeper_brackets.csv` lists the league's
+bracket games, since Sleeper's winners and losers brackets don't match the league's three and it
+doesn't always pair the franchises really playing. Each game is scored from its two rosters' own
+points (ADR 0007), and a scored week without exactly the games its format calls for fails the
+build. `data/sleeper_adjustments.csv` explains, to the point, any gap between Sleeper's roster
 season totals and the games (ADR 0001, Sleeper era); an unexplained or stale gap fails the build.
 `data/keepers.csv` records each season's keepers, since Sleeper's `is_keeper` is always null: the
 validation checks each one is the franchise's pick of that NFL player in the round it cost. A season
@@ -130,5 +132,5 @@ pick made by a franchise that didn't own it according to the traded picks fails 
 Sleeper-era seeds, the playoff picture and clinch marks come from one TypeScript module,
 `src/lib/seeding.ts` (ADR 0005); Python only writes its inputs, including the regular-season
 pairings still to play and the hand-kept `data/scissors_paper_rock.csv` rulings. `npm run build`
-fails if a finished season's computed seeds don't match the brackets played, or if its seeds
-still wait on a scissors-paper-rock ruling.
+fails if a season's computed seeds don't match the brackets as far as they've been played, or if its
+seeds still wait on a scissors-paper-rock ruling.

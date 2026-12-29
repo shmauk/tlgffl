@@ -26,7 +26,7 @@ Most data comes from NFL.com and Sleeper and is never edited by hand. The hand-k
 | `sleeper_aliases.csv` | The franchise behind each Sleeper roster. Every roster needs a row by week 1 |
 | `formats.yaml` | Each season's format. Every season needs one, so write next season's down before it starts |
 | `shitbowl.csv`, `mediocre_bowl.csv` | NFL.com-era Shit Bowl and Mediocre Bowl winners. Blank means unknown, and `A\|B` means disputed |
-| `sleeper_brackets.csv` | Which league bracket (or filler) each Sleeper bracket-week pairing belongs to. Every pairing needs a row once its week is final |
+| `sleeper_brackets.csv` | The league's bracket games, by Sleeper roster, whoever Sleeper paired them with. Add each week's as soon as they're known; a week can't be missing any once it's scored |
 | `sleeper_adjustments.csv` | Why Sleeper's roster season totals differ from the games, to the point |
 | `scissors_paper_rock.csv` | Scissors-paper-rock rulings, winner first, for franchises level after every other tiebreak |
 | `keepers.csv` | The NFL players each franchise kept, with the draft round each cost. Record them after each draft |

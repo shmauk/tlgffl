@@ -43,6 +43,23 @@ class Bracket:
     def last_week(self):
         return max(self.weeks)
 
+    def round_in(self, week):
+        """The round played in one of the bracket's weeks: a series is all round 1."""
+        return 1 if self.series else week - self.first_week + 1
+
+    def games_in(self, week):
+        """How many games one of the bracket's weeks holds. A series plays the
+        same games every week. A knockout's first round byes its top seeds, so
+        that a power of two is left, and each later round halves what's left."""
+        if self.series:
+            return self.size // 2
+        slots = 1
+        while slots < self.size:
+            slots *= 2
+        if week == self.first_week:
+            return self.size - slots // 2
+        return slots // 2 ** self.round_in(week)
+
 
 @dataclass(frozen=True)
 class Format:

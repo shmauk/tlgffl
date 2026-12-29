@@ -12,10 +12,12 @@
 //                        share a division), Breakdown, scissors-paper-rock;
 //   three or more clubs: divisional record (if all share a division),
 //                        Breakdown, scissors-paper-rock.
-// As soon as a step separates some clubs from the rest, the ones still level
-// start again from the first step (so three clubs can come down to two, and
-// head-to-head). The Shit Bowl uses the same steps the other way round: it
-// picks the worst club first, and the worse value wins each step.
+// A tie keeps the steps it started with: three clubs that come down to two stay
+// on Breakdown, and never go back to head-to-head (ruled in 2026, formats.yaml).
+// Clubs left over that go on to compete for something else (another bracket's
+// places) are a new tie, by however many are left. The Shit Bowl uses the same
+// steps the other way round: it picks the worst club first, and the worse value
+// wins each step.
 
 import { BRACKET_NAMES, BRACKET_ORDER, type BracketKey } from './brackets';
 
@@ -120,8 +122,19 @@ function table(input: SeedingInput, breakdownKnown = true): Table {
   return t;
 }
 
+/** The steps a tie is settled by, set by the clubs it starts with and kept as they are separated. */
+interface Steps {
+  headToHead: boolean;
+  divisional: boolean;
+}
+
+const stepsFor = (t: Table, group: FranchiseId[]): Steps => ({
+  headToHead: group.length === 2,
+  divisional: group.every((f) => t.divisionOf(f) === t.divisionOf(group[0])),
+});
+
 /** The clubs of a level group (same win %) that come first by the known tiebreaks. */
-function first(t: Table, group: FranchiseId[], dir: Dir): FranchiseId[] {
+function first(t: Table, group: FranchiseId[], dir: Dir, steps: Steps): FranchiseId[] {
   if (group.length < 2) return group;
   const better = (x: number, y: number) => (dir === 'top' ? x > y : x < y);
   // The clubs with the best value, or null if the value separates nobody.
@@ -131,15 +144,14 @@ function first(t: Table, group: FranchiseId[], dir: Dir): FranchiseId[] {
     const ahead = group.filter((f) => value(f) === best);
     return ahead.length < group.length ? ahead : null;
   };
-  const sameDivision = group.every((f) => t.divisionOf(f) === t.divisionOf(group[0]));
-  if (group.length === 2) {
+  if (steps.headToHead) {
     const [a, b] = group;
     const p = t.h2h(a, b);
     if (p !== null && p !== 0.5) return [better(p, 1 - p) ? a : b];
   }
   const ahead =
-    (sameDivision ? keep((f) => t.divPct(f)) : null) ?? (t.breakdown ? keep(t.breakdown) : null);
-  return ahead ? first(t, ahead, dir) : group;
+    (steps.divisional ? keep((f) => t.divPct(f)) : null) ?? (t.breakdown ? keep(t.breakdown) : null);
+  return ahead ? first(t, ahead, dir, steps) : group;
 }
 
 /**
@@ -169,14 +181,15 @@ function settle(
   resolve: Resolve,
   at: number,
   cuts?: number[],
+  steps = stepsFor(t, group),
 ): FranchiseId[][] {
   if (group.length === 0) return [];
   if (group.length === 1) return [group];
   if (cuts && !cuts.some((c) => at < c && c < at + group.length)) return [group];
-  const ahead = first(t, group, dir);
+  const ahead = first(t, group, dir, steps);
   const pick = ahead.length === 1 ? ahead[0] : resolve(ahead, dir);
-  if (pick !== null) return [[pick], ...settle(t, without(group, [pick]), dir, resolve, at + 1, cuts)];
-  return [ahead, ...settle(t, without(group, ahead), dir, resolve, at + ahead.length, cuts)];
+  if (pick !== null) return [[pick], ...settle(t, without(group, [pick]), dir, resolve, at + 1, cuts, steps)];
+  return [ahead, ...settle(t, without(group, ahead), dir, resolve, at + ahead.length, cuts, steps)];
 }
 
 const without = (group: FranchiseId[], out: FranchiseId[]) => group.filter((f) => !out.includes(f));
@@ -287,10 +300,10 @@ export interface UpcomingPairing {
 
 /**
  * The pairings that are bracket games. The Python build places every pairing
- * it can, from the hand-kept assignment and the bracket games already played
+ * it can, from the hand-kept bracket games and those already played
  * (recordbook/sleeper.py); before either franchise has played a bracket game,
  * only the seeds can. Such a pairing is round 1 of the bracket both franchises
- * are seeded in, in that bracket's opening week. Any other is filler.
+ * are seeded in, in that bracket's opening week. Any other isn't a game.
  */
 export function placeOpeningPairings(
   pairings: UpcomingPairing[],
@@ -330,12 +343,14 @@ export const wentOn = (g: BracketGame): FranchiseId | null =>
   g.winner === null ? g.advanced ?? null : g.bracket === 'shit_bowl' ? (g.winner === g.home ? g.away : g.home) : g.winner;
 
 /**
- * Where a finished season's brackets, as played, disagree with its computed
- * seeds, each a sentence (empty when they agree). Each bracket must hold
- * exactly the franchises its seeds give it. Its first round must pair them
+ * Where a season's brackets, as far as they have been played, disagree with
+ * its computed seeds, each a sentence (empty when they agree). Each bracket
+ * must hold exactly the franchises its seeds give it, though one with a bye
+ * needn't have played until the second round. Its first round must pair them
  * by seed: the top seeds bye up to the next power of two and the rest meet
- * outside-in (3 v 6 and 4 v 5 of six). After byes, the second round is
- * re-seeded: the top seed meets the lowest left. The Shit Bowl's seed 1 is
+ * outside-in (3 v 6 and 4 v 5 of six). Each later round holds the
+ * franchises that went on from the one before, re-seeded: the top seed meets
+ * the lowest left. The Shit Bowl's seed 1 is
  * its worst franchise, and losing advances. From a tied game the higher seed
  * goes on, and the franchise recorded as advancing must be it. Franchises
  * still level after every tiebreak but scissors-paper-rock fail the check
@@ -362,7 +377,9 @@ export function checkSeeds(
     const seeded = picture.filter((p) => p.bracket === bracket).sort((a, b) => a.seed - b.seed).map((p) => p.franchise);
     const games = played.filter((g) => g.bracket === bracket);
     const players = new Set(games.flatMap((g) => [g.home, g.away]));
-    const missing = seeded.filter((f) => !players.has(f));
+    const bye = byes(seeded.length);
+    const started = games.some((g) => g.round > 1);
+    const missing = seeded.filter((f, i) => !players.has(f) && (started || i >= bye));
     const extra = [...players].filter((f) => !seeded.includes(f));
     if (missing.length || extra.length) {
       problems.push(
@@ -372,7 +389,6 @@ export function checkSeeds(
       continue;
     }
     if (!games.length) continue;
-    const bye = byes(seeded.length);
     const outsideIn = (order: FranchiseId[]) =>
       Array.from({ length: Math.floor(order.length / 2) }, (_, i) => pair(order[i], order[order.length - 1 - i]));
     const round = (r: number) => [...new Set(games.filter((g) => g.round === r).map((g) => pair(g.home, g.away)))].sort();
@@ -390,12 +406,17 @@ export function checkSeeds(
             `${name(higher)}, went on, but ${name(g.advanced!)} is recorded as advancing`,
         );
     }
-    if (!bye || !games.some((g) => g.round === 2)) continue;
-    const on = games.filter((g) => g.round === 1).map(wentOn).filter((f): f is FranchiseId => f !== null);
-    const left = seeded.filter((f) => seeded.indexOf(f) < bye || on.includes(f));
-    const second = outsideIn(left).sort();
-    if (round(2).join() !== second.join())
-      problems.push(`${title} round 2: re-seeding pairs ${show(second)}, but ${show(round(2))} played`);
+    let left = seeded;
+    for (let r = 2; games.some((g) => g.round === r); r++) {
+      const before = games.filter((g) => g.round === r - 1);
+      const on = before.map(wentOn).filter((f): f is FranchiseId => f !== null);
+      const idle = r === 2 ? seeded.slice(0, bye) : [];
+      left = left.filter((f) => idle.includes(f) || on.includes(f));
+      const next = outsideIn(left).sort();
+      if (round(r).join() === next.join()) continue;
+      problems.push(`${title} round ${r}: re-seeding pairs ${show(next)}, but ${show(round(r))} played`);
+      break;
+    }
   }
   return problems;
 }

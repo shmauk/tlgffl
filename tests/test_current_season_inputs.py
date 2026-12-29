@@ -9,7 +9,7 @@ import yaml
 from recordbook.build import build
 from recordbook.formats import Bracket, Format
 from recordbook.games import Game
-from recordbook.sleeper import Assignment, upcoming_brackets
+from recordbook.sleeper import BracketGame, upcoming_brackets
 
 from tests.archive import write_sleeper_brackets, write_sleeper_league
 from tests.test_seeding_inputs import built, query
@@ -34,16 +34,17 @@ def test_a_season_with_no_draft_time_or_state_has_an_empty_calendar(sleeper, tmp
     assert query(db, "select season, draft_start, week1_date from season_calendar") == [(2025, None, None)]
 
 
-def test_bracket_week_pairings_not_yet_final_carry_their_assignment_and_filler_is_left_out(sleeper, tmp_path):  # noqa: F811
+def test_bracket_games_not_yet_final_are_the_hand_kept_ones_and_sleepers_pairings_until_then(sleeper, tmp_path):  # noqa: F811
     # The regular season (weeks 1-2) is final; week 3, a bracket week, is being played. Only
-    # the Playoffs pairing has a row so far: the other is written with no bracket, for the
-    # site to place.
+    # the Playoffs game has a row so far: Sleeper's other pairings are written with no bracket,
+    # for the site to place or leave out.
     write_sleeper_league(sleeper, 2025, WEEKS, DIVISIONS, status="in_season", last_scored_leg=2, totals=TOTALS)
-    write_sleeper_brackets(sleeper, [BRACKETS[0], BRACKETS[2]])
+    write_sleeper_brackets(sleeper, BRACKETS[:1])
     db = built(sleeper, tmp_path)
     assert query(db, "select season, week, home_franchise_id, away_franchise_id, bracket, round "
                      "from upcoming_bracket_pairings order by home_franchise_id") == [
-        (2025, 3, 11, 16, "playoffs", 1), (2025, 3, 12, 13, None, None)]
+        (2025, 3, 11, 16, "playoffs", 1), (2025, 3, 12, 13, None, None),
+        (2025, 3, 14, 15, None, None)]
     assert query(db, "select count(*) from games where week = 3") == [(0,)]
 
 
@@ -92,10 +93,10 @@ def test_a_crowned_season_is_in_its_off_season_with_the_next_draft_once_sleeper_
     assert query(db, CURRENT)[0][:4] == (2026, "regular", None, 1)
 
 
-# Placing a bracket-week pairing nobody has assigned yet, from the season's
+# Placing a bracket-week pairing nobody has listed yet, from the season's
 # bracket games (ADR 0004: the site only renders it). Roster r is franchise
 # 10 + r; Sleeper has paired week 4, which isn't final.
-def place(fmt_brackets, played, week4, assigned=None):
+def place(fmt_brackets, played, week4, listed=()):
     fmt = Format(2025, 8, 1, 2025, (1, 2), {name: Bracket(name, size, tuple(weeks), series)
                                             for name, (size, weeks, series) in fmt_brackets.items()})
     games = [Game(2025, 3, "bracket", b, 1, "final", 10 + h, hp, 10 + a, ap,
@@ -103,7 +104,7 @@ def place(fmt_brackets, played, week4, assigned=None):
     weeks = {3: [], 4: [{"roster_id": r, "matchup_id": m, "points": 0.0}
                         for m, pair in enumerate(week4, start=1) for r in pair]}
     league = {"status": "in_season", "settings": {"last_scored_leg": 3}}
-    return upcoming_brackets(2025, league, weeks, fmt, lambda r: 10 + r, assigned or {}, games)
+    return upcoming_brackets(2025, league, weeks, fmt, lambda r: 10 + r, {4: list(listed)}, games)
 
 
 def test_a_pairing_with_a_franchise_still_in_a_bracket_is_that_brackets_next_round():
@@ -134,8 +135,21 @@ def test_a_series_keeps_both_franchises_and_stays_round_1():
     assert rows == [(2025, 4, 11, 12, "mediocre_bowl", 1)]
 
 
-def test_a_maintainers_row_wins_and_a_bracket_not_playing_that_week_places_nothing():
+def test_a_listed_game_wins_and_a_bracket_not_playing_that_week_places_nothing():
     rows = place({"playoffs": (4, [3], None), "mediocre_bowl": (2, [4], None)},
                  [("playoffs", 1, 100.0, 4, 90.0), ("playoffs", 2, 100.0, 3, 90.0)],
-                 [(1, 2), (5, 6)], assigned={(4, frozenset((5, 6))): Assignment("mediocre_bowl", 1)})
-    assert rows == [(2025, 4, 11, 12, None, None), (2025, 4, 15, 16, "mediocre_bowl", 1)]
+                 [(1, 2), (5, 6)], listed=[BracketGame(5, 6, "mediocre_bowl", 1)])
+    assert rows == [(2025, 4, 15, 16, "mediocre_bowl", 1)]
+
+
+def test_a_listed_game_replaces_sleepers_pairings_of_its_rosters_and_its_bracket():
+    # Sleeper didn't re-seed: it has 1 v 2 and 3 v 4 where the league plays 1 v 4 and 2 v 3. The
+    # Shit Bowl isn't listed yet, so Sleeper's 6 v 8 still stands in for it.
+    rows = place({"playoffs": (8, [3, 4, 5], None), "shit_bowl": (4, [3, 4], None)},
+                 [("playoffs", 1, 100.0, 9, 90.0), ("playoffs", 2, 100.0, 10, 90.0),
+                  ("playoffs", 3, 100.0, 11, 90.0), ("playoffs", 4, 100.0, 12, 90.0),
+                  ("shit_bowl", 5, 100.0, 6, 90.0), ("shit_bowl", 7, 100.0, 8, 90.0)],
+                 [(1, 2), (3, 4), (6, 8)],
+                 listed=[BracketGame(1, 4, "playoffs", 2), BracketGame(2, 3, "playoffs", 2)])
+    assert rows == [(2025, 4, 11, 14, "playoffs", 2), (2025, 4, 12, 13, "playoffs", 2),
+                    (2025, 4, 16, 18, "shit_bowl", 2)]

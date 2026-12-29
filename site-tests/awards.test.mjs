@@ -43,7 +43,7 @@ test('the awards page defines all nine awards and links each to its page', () =>
 test('the awards page says which seasons each award was given in', () => {
   const html = read('seasons', 'awards');
   assert.match(about(html, 'nail-biter'), /2012–2021, 2025/);
-  assert.match(about(html, 'pick-a-lane'), /2012–2025/);
+  assert.match(about(html, 'pick-a-lane'), new RegExp(`2012–${Math.max(...seasonsOf('pick-a-lane'))}`));
   assert.match(about(html, 'one-man-army'), /2025/);
   assert.match(about(html, 'draft-dodger'), /Unknown: 2025/);
 });

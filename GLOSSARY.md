@@ -95,7 +95,7 @@ The same division across the seasons between two realignments, even if one of it
 ### Games and brackets
 
 **Game**:
-A head-to-head pairing of two franchises in one week that counts in the league's results: regular season or bracket. Pairings the platform invented to fill a schedule are not games.
+A head-to-head pairing of two franchises in one week that counts in the league's results: regular season or bracket. The league decides its games, not the platform: a pairing the platform invented to fill a schedule is not a game, and a game the platform never paired still is.
 _Avoid_: Matchup, fixture, exhibition
 
 **Season line**:

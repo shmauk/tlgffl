@@ -12,7 +12,7 @@ divisions (Group A: 1, 3, 5; Group B: 2, 4, 6). The regular season (weeks
 franchise 1 to 0-5 for franchise 6. Roster r scores 130 - 10r + week every
 week. The Playoffs (top 4) are weeks 6-7, the Shit Bowl (bottom 2) week 6:
 week 6 is 1 v 4 and 2 v 3 in the Playoffs and 5 v 6 in the Shit Bowl, week
-7 the Playoffs final, 1 v 2, with 3 v 4 and 5 v 6 as filler. The tied-final
+7 the Playoffs final, 1 v 2, Sleeper also pairing 3 v 4 and 5 v 6, which aren't games. The tied-final
 scenario is the off-season with that final level, seed 1 going on.
 """
 import json
@@ -36,7 +36,7 @@ SCHEDULE = {
 }
 BRACKETS = [(2025, 6, 1, 4, "playoffs", 1), (2025, 6, 2, 3, "playoffs", 1),
             (2025, 6, 5, 6, "shit_bowl", 1),
-            (2025, 7, 1, 2, "playoffs", 2), (2025, 7, 3, 4, "filler", ""), (2025, 7, 5, 6, "filler", "")]
+            (2025, 7, 1, 2, "playoffs", 2)]
 
 
 def points(roster, week):
@@ -77,7 +77,7 @@ def regular(data):
 
 
 def brackets(data):
-    """The first bracket week (6) is final; week 7's pairings are Sleeper's, not yet assigned."""
+    """The first bracket week (6) is final; week 7's pairings are Sleeper's, the league's not yet listed."""
     common(data)
     season(data, through=6, status="in_season", brackets_through=6)
     return "2025-10-15"
