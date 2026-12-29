@@ -81,11 +81,6 @@ def franchise_key(row):
     return f"sleeper roster {row['slot']}"
 
 
-def games_need_a_round(row):
-    if row["bracket"] != "filler" and not row["round"].strip():
-        return "a playoffs, shit_bowl or mediocre_bowl game needs a round"
-
-
 def advanced_is_one_of_the_pair(row):
     advanced = row["advanced"].strip()
     if advanced and advanced not in (row["roster_a"].strip(), row["roster_b"].strip()):
@@ -147,9 +142,9 @@ SCHEMAS = {
     # pairing, and the explanations of Sleeper's roster-total gaps.
     "sleeper_brackets.csv": Table(
         {"season": whole_number, "week": whole_number, "roster_a": whole_number,
-         "roster_b": whole_number, "bracket": one_of("playoffs", "shit_bowl", "mediocre_bowl", "filler"),
-         "round": optional(whole_number), "advanced": optional(whole_number)},
-        [games_need_a_round, advanced_is_one_of_the_pair], pairing_key),
+         "roster_b": whole_number, "bracket": one_of("playoffs", "shit_bowl", "mediocre_bowl"),
+         "round": whole_number, "advanced": optional(whole_number)},
+        [advanced_is_one_of_the_pair], pairing_key),
     "sleeper_adjustments.csv": Table(
         {"season": whole_number, "roster_id": whole_number, "week": whole_number,
          "points": number, "reason": required}),

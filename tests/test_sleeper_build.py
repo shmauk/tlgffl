@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from recordbook.build import build, BuildError
+from recordbook.formats import Bracket
 from tests.archive import (write_division_lineages, write_sleeper_league, write_sleeper_brackets, write_sleeper_adjustments,
                            write_franchise_keys, write_sleeper_aliases, write_formats, fmt)
 
@@ -14,13 +15,12 @@ DIVISIONS = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
 WEEKS = {
     1: [(1, 100.0, 2, 90.0), (3, 80.0, 4, 85.0), (5, 70.0, 6, 70.5)],
     2: [(1, 110.0, 3, 95.0), (2, 99.0, 5, 101.0), (4, 60.0, 6, 65.0)],
-    # Week 3: the Playoffs final, the Shit Bowl final, and a filler pairing.
+    # Week 3: the Playoffs final, the Shit Bowl final, and a pairing of Sleeper's that isn't a game.
     3: [(1, 120.0, 6, 100.0), (2, 50.0, 3, 60.0), (4, 75.0, 5, 74.0)],
 }
 TOTALS = {1: (2, 0, 0, 210.0), 2: (0, 2, 0, 189.0), 3: (0, 2, 0, 175.0),
           4: (1, 1, 0, 145.0), 5: (1, 1, 0, 171.0), 6: (2, 0, 0, 135.5)}
-BRACKETS = [(2025, 3, 1, 6, "playoffs", 1), (2025, 3, 2, 3, "shit_bowl", 1),
-            (2025, 3, 4, 5, "filler", "")]
+BRACKETS = [(2025, 3, 1, 6, "playoffs", 1), (2025, 3, 2, 3, "shit_bowl", 1)]
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def test_season_lines_are_always_derived_from_sleeper_games(sleeper, tmp_path):
                      "order by franchise_id") == [(10, 0, 0, 0.0), (2, 8, 0, 0.8)]
 
 
-def test_bracket_games_follow_the_hand_kept_assignment_and_filler_never_becomes_a_game(sleeper, tmp_path):
+def test_bracket_games_are_the_hand_kept_ones_and_sleepers_other_pairings_are_not_games(sleeper, tmp_path):
     db = built(sleeper, tmp_path)
     assert query(db, "select week, bracket, round, home_franchise_id, home_points, away_franchise_id, "
                      "away_points, winner_franchise_id from games where phase = 'bracket' "
@@ -86,19 +86,65 @@ def test_bracket_games_follow_the_hand_kept_assignment_and_filler_never_becomes_
                      "and week = 3") == [(0,)]
 
 
-def test_a_bracket_week_pairing_with_no_assignment_fails_the_build(sleeper, tmp_path):
-    write_sleeper_brackets(sleeper, BRACKETS[:2])
-    with pytest.raises(BuildError, match="2025 week 3.*rosters 4 and 5.*data/sleeper_brackets.csv"):
+def test_a_game_sleeper_did_not_pair_is_scored_from_each_rosters_own_points(sleeper, tmp_path):
+    # Sleeper paired 1 v 6, 2 v 3 and 4 v 5. The league's Shit Bowl game was 3 v 5.
+    write_sleeper_brackets(sleeper, [BRACKETS[0], (2025, 3, 5, 3, "shit_bowl", 1)])
+    db = built(sleeper, tmp_path)
+    assert query(db, "select home_franchise_id, home_points, away_franchise_id, away_points, winner_franchise_id "
+                     "from games where bracket = 'shit_bowl'") == [(13, 60.0, 15, 74.0, 15)]
+
+
+def test_a_game_of_a_roster_sleeper_left_unpaired_is_still_scored(sleeper, tmp_path):
+    # Sleeper gives an unpaired roster points but no matchup.
+    path = sleeper / "sleeper" / "2025-matchups-03.json"
+    rows = json.loads(path.read_text())
+    for r in rows:
+        if r["roster_id"] in (2, 3):
+            r["matchup_id"] = None
+    path.write_text(json.dumps(rows))
+    db = built(sleeper, tmp_path)
+    assert query(db, "select home_points, away_points from games where bracket = 'shit_bowl'") == [(50.0, 60.0)]
+
+
+def test_a_final_bracket_week_missing_a_game_fails_the_build(sleeper, tmp_path):
+    write_sleeper_brackets(sleeper, BRACKETS[:1])
+    with pytest.raises(BuildError, match="2025 week 3: the Shit Bowl has 1 game.*data/sleeper_brackets.csv lists 0"):
         build(sleeper, tmp_path / "league.sqlite")
 
 
-def test_an_assignment_with_no_such_pairing_fails_the_build(sleeper, tmp_path):
+def test_a_final_bracket_week_with_a_game_too_many_fails_the_build(sleeper, tmp_path):
+    write_sleeper_brackets(sleeper, [*BRACKETS, (2025, 3, 4, 5, "playoffs", 1)])
+    with pytest.raises(BuildError, match="2025 week 3: the Playoffs has 1 game.*lists 2"):
+        build(sleeper, tmp_path / "league.sqlite")
+
+
+def test_a_roster_with_two_bracket_games_in_a_week_fails_the_build(sleeper, tmp_path):
     write_sleeper_brackets(sleeper, [*BRACKETS, (2025, 3, 1, 2, "playoffs", 1)])
-    with pytest.raises(BuildError, match="2025 week 3.*rosters 1 and 2.*no such pairing"):
+    with pytest.raises(BuildError, match="2025 week 3.*roster 1 two games"):
         build(sleeper, tmp_path / "league.sqlite")
 
 
-def test_an_assignment_outside_its_brackets_weeks_fails_the_build(sleeper, tmp_path):
+def test_a_bracket_game_of_a_roster_sleeper_does_not_have_fails_the_build(sleeper, tmp_path):
+    write_sleeper_brackets(sleeper, [BRACKETS[0], (2025, 3, 2, 9, "shit_bowl", 1)])
+    with pytest.raises(BuildError, match="2025 week 3.*roster 9.*no score"):
+        build(sleeper, tmp_path / "league.sqlite")
+
+
+def test_a_bracket_game_in_the_wrong_round_fails_the_build(sleeper, tmp_path):
+    write_sleeper_brackets(sleeper, [BRACKETS[0], (2025, 3, 2, 3, "shit_bowl", 2)])
+    with pytest.raises(BuildError, match="2025 week 3.*Shit Bowl round 2, but that week is its round 1"):
+        build(sleeper, tmp_path / "league.sqlite")
+
+
+@pytest.mark.parametrize("size, weeks, series, games", [
+    (2, (15,), None, [1]), (4, (16, 17), None, [2, 1]), (6, (15, 16, 17), None, [2, 2, 1]),
+    (7, (15, 16, 17), None, [3, 2, 1]), (8, (15, 16, 17), None, [4, 2, 1]),
+    (2, (15, 16, 17), "best of three", [1, 1, 1])])
+def test_a_format_gives_each_bracket_week_its_number_of_games(size, weeks, series, games):
+    assert [Bracket("playoffs", size, weeks, series).games_in(w) for w in weeks] == games
+
+
+def test_a_bracket_game_outside_its_brackets_weeks_fails_the_build(sleeper, tmp_path):
     write_formats(sleeper, {2025: fmt(6, 2, (2, [3]), shit_bowl=(2, [4]), divisions=2, realignment=2025)})
     with pytest.raises(BuildError, match="2025 week 3.*Shit Bowl.*weeks 4"):
         build(sleeper, tmp_path / "league.sqlite")
@@ -159,7 +205,7 @@ def test_a_mediocre_bowl_series_is_won_on_games_then_total_points(sleeper, tmp_p
     weeks = {**WEEKS, 3: [*WEEKS[3][:2], (4, 91.0, 5, 74.0)], 4: [(4, 80.0, 5, 90.0)],
              5: [(4, 90.0, 5, 90.0)]}
     write_sleeper_league(sleeper, 2025, weeks, DIVISIONS, totals=TOTALS)
-    write_sleeper_brackets(sleeper, [*BRACKETS[:2], *[(2025, w, 4, 5, "mediocre_bowl", 1) for w in (3, 4, 5)]])
+    write_sleeper_brackets(sleeper, [*BRACKETS, *[(2025, w, 4, 5, "mediocre_bowl", 1) for w in (3, 4, 5)]])
     f = fmt(6, 2, (2, [3]), shit_bowl=(2, [3]), divisions=2, realignment=2025)
     f["brackets"]["mediocre_bowl"] = {"size": 2, "weeks": [3, 4, 5], "series": "best of three"}
     write_formats(sleeper, {2025: f})
@@ -255,7 +301,7 @@ def test_a_sleeper_seasons_team_names_come_from_its_latest_weekly_snapshot(sleep
 def test_a_lineup_holds_starters_by_slot_and_the_bench_with_each_nfl_players_points(sleeper, tmp_path):
     # Roster positions QB, RB, FLEX, BN, BN; the RB slot was left empty ("0").
     lineups = {(1, 1): (["100", "0", "300"], {"100": 10.0, "300": 5.5, "400": 2.0}),
-               # Week 3's filler pairing isn't a game, so it has no lineup.
+               # Week 3's unlisted pairing isn't a game, so it has no lineup.
                (3, 4): (["100"], {"100": 7.0})}
     write_sleeper_league(sleeper, 2025, WEEKS, DIVISIONS, totals=TOTALS, lineups=lineups)
     db = built(sleeper, tmp_path)

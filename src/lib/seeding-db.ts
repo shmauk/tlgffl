@@ -85,8 +85,8 @@ export function bracketGames(db: Db, season: number): BracketGame[] {
 }
 
 /**
- * Where a finished Sleeper season's computed seeds disagree with the
- * brackets played (empty while its regular season is still on, or before
+ * Where a Sleeper season's computed seeds disagree with its brackets as far
+ * as they have been played (empty while its regular season is still on, or before
  * its brackets start).
  */
 export function seedProblems(db: Db, season: number, played: BracketGame[] = bracketGames(db, season)): string[] {
@@ -98,7 +98,7 @@ export function seedProblems(db: Db, season: number, played: BracketGame[] = bra
   return checkSeeds(picture.places, played, { name: (f) => names.get(f) ?? String(f) }).map((p) => `${season} ${p}`);
 }
 
-/** Fails the build if any finished Sleeper season's seeds disagree with its brackets (ADR 0005). */
+/** Fails the build if any Sleeper season's seeds disagree with its brackets (ADR 0005). */
 export function checkSleeperSeeds(db: Db): void {
   const years = db.all(`select year from seasons where era = 'sleeper'`) as { year: number }[];
   const problems = years.flatMap(({ year }) => seedProblems(db, year));

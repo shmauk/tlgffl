@@ -144,9 +144,9 @@ jobs:
         run: |
           {
             echo "## The build failed: nothing was deployed"
-            echo "The failing step's log says why. If it names a missing or stale"
-            echo "data/sleeper_brackets.csv row, a bracket week has just been scored:"
-            echo "add its pairings (CONTRIBUTING.md) and push to main."
+            echo "The failing step's log says why. If it names missing or wrong"
+            echo "data/sleeper_brackets.csv games, a bracket week has just been scored:"
+            echo "add its games (CONTRIBUTING.md) and push to main."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::error::The build failed, so the site was not deployed. See the run summary."
 

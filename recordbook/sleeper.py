@@ -4,6 +4,10 @@ A game's score is Sleeper's matchup `points`, or `custom_points` when the
 commissioner overrode it; nothing is re-scored. Matchups carry no "final"
 flag: a week is final once the league is complete or Sleeper has scored it
 (`last_scored_leg`). Only final weeks become games.
+
+In the regular season the games are Sleeper's pairings. In a bracket week
+they are the league's own, listed by hand in data/sleeper_brackets.csv, and
+Sleeper only supplies each roster's points (ADR 0007).
 """
 import json
 from collections import defaultdict
@@ -68,90 +72,111 @@ def pairings(rows):
 
 
 TITLES = {key: f"the {name}" for key, name in BRACKET_NAMES.items()}
-ASSIGNMENTS = "data/sleeper_brackets.csv"
+BRACKET_GAMES = "data/sleeper_brackets.csv"
 
 
-class Assignment(NamedTuple):
-    """A bracket-week pairing's row in the hand-kept bracket assignment."""
-    bracket: str               # a league bracket, or 'filler'
-    round: int | None          # None for filler
+class BracketGame(NamedTuple):
+    """One of the league's bracket games, a row of the hand-kept table."""
+    a: int                     # the two rosters, lower first
+    b: int
+    bracket: str
+    round: int
     advanced: int | None = None  # the roster that went on from a tie
 
 
-def read_assignments(rows):
-    """{season: {(week, frozenset of two rosters): Assignment}} from the
-    hand-kept bracket assignment's rows."""
-    out = defaultdict(dict)
+def read_bracket_games(rows):
+    """{season: {week: [BracketGame]}} from the hand-kept table's rows."""
+    out = defaultdict(lambda: defaultdict(list))
     for r in rows:
         season, week = int(r["season"]), int(r["week"])
-        a, b = int(r["roster_a"]), int(r["roster_b"])
+        a, b = sorted((int(r["roster_a"]), int(r["roster_b"])))
         bracket = r["bracket"].strip()
-        if bracket != "filler" and bracket not in TITLES:
-            raise SleeperError(f"{season} week {week}: {ASSIGNMENTS} names bracket {bracket!r} "
-                               f"(expected one of {', '.join(TITLES)} or filler)")
+        if bracket not in TITLES:
+            raise SleeperError(f"{season} week {week}: {BRACKET_GAMES} names bracket {bracket!r} "
+                               f"(expected one of {', '.join(TITLES)})")
         rnd = (r.get("round") or "").strip()
-        if bracket != "filler" and not rnd:
-            raise SleeperError(f"{season} week {week}: {ASSIGNMENTS} gives rosters {a} and {b} no round")
+        if not rnd:
+            raise SleeperError(f"{season} week {week}: {BRACKET_GAMES} gives rosters {a} and {b} no round")
+        for g in out[season][week]:
+            if twice := {a, b} & {g.a, g.b}:
+                raise SleeperError(f"{season} week {week}: {BRACKET_GAMES} gives roster {min(twice)} two games")
         advanced = (r.get("advanced") or "").strip()
-        out[season][(week, frozenset((a, b)))] = Assignment(bracket, int(rnd) if bracket != "filler" else None,
-                                                            int(advanced) if advanced else None)
+        out[season][week].append(BracketGame(a, b, bracket, int(rnd), int(advanced) if advanced else None))
     return out
 
 
-def season_games(year, league, weeks, fmt, franchise_of, assigned):
+def season_games(year, league, weeks, fmt, franchise_of, bracket_games):
     """The season's final games. franchise_of(roster id) gives the franchise;
-    assigned is the season's hand-kept bracket assignment (read_assignments).
+    bracket_games is the season's hand-kept bracket games (read_bracket_games).
 
-    In a bracket week every pairing must be assigned to one of the league's
-    brackets or marked as filler, which never becomes a game. Sleeper's own
-    winners and losers brackets don't match the league's three, so they
-    aren't used.
+    A regular-season week's games are Sleeper's pairings. A bracket week's are
+    the hand-kept ones, each scored from its two rosters' own points, whoever
+    Sleeper paired them with: Sleeper scores every roster, paired or not. A
+    final week must have exactly the games the season's format gives it.
     """
     first, last = fmt.regular_season
     bracket_weeks = {w for b in fmt.brackets.values() for w in b.weeks}
-    final = final_weeks(league, weeks)
-    games, seen = [], set()
-    for week in sorted(final):
+    for week, listed in sorted(bracket_games.items()):
+        for g in listed:
+            check_bracket_game(year, week, g, fmt)
+    games = []
+    for week in sorted(final_weeks(league, weeks)):
         if first <= week <= last:
-            phase = "regular"
+            for a, pa, b, pb in pairings(weeks[week]):
+                home, away = franchise_of(a), franchise_of(b)
+                games.append(Game(year, week, "regular", None, None, "final", home, pa, away, pb,
+                                  _winner(home, pa, away, pb)))
         elif week in bracket_weeks:
-            phase = "bracket"
-        else:
-            continue
-        for a, pa, b, pb in pairings(weeks[week]):
-            home, away = franchise_of(a), franchise_of(b)
-            winner = home if pa > pb else away if pb > pa else None
-            if phase == "regular":
-                games.append(Game(year, week, "regular", None, None, "final", home, pa, away, pb, winner))
-                continue
-            key = (week, frozenset((a, b)))
-            if key not in assigned:
-                raise SleeperError(f"{year} week {week}: rosters {a} and {b} have no bracket in "
-                                   f"{ASSIGNMENTS} (name the bracket, or filler)")
-            seen.add(key)
-            bracket, rnd, advanced = assigned[key]
-            if bracket == "filler":
-                continue
-            played = fmt.brackets[bracket].weeks if bracket in fmt.brackets else ()
-            if week not in played:
-                raise SleeperError(f"{year} week {week}: {ASSIGNMENTS} puts rosters {a} and {b} in "
-                                   f"{TITLES[bracket]}, which data/formats.yaml plays in weeks "
-                                   f"{', '.join(map(str, played)) or 'none'}")
-            if winner is None and not fmt.brackets[bracket].series:
-                if advanced not in (a, b):
-                    raise SleeperError(f"{year} week {week}: rosters {a} and {b} tied in {TITLES[bracket]}, so "
-                                       f"the higher seed went on: name its roster under advanced in {ASSIGNMENTS}")
-                advanced = franchise_of(advanced)
-            elif advanced is not None:
-                raise SleeperError(f"{year} week {week}: {ASSIGNMENTS} names who advanced from rosters {a} and "
-                                   f"{b}, but their game wasn't a tied knockout game")
-            games.append(Game(year, week, "bracket", bracket, rnd, "final", home, pa, away, pb, winner, advanced))
-    for week, pair in sorted(assigned, key=lambda k: (k[0], sorted(k[1]))):
-        if week in final and (week, pair) not in seen:
-            a, b = sorted(pair)
-            raise SleeperError(f"{year} week {week}: {ASSIGNMENTS} assigns rosters {a} and {b}, "
-                               "but there is no such pairing that week")
+            listed = bracket_games.get(week, [])
+            check_bracket_week(year, week, listed, fmt)
+            points = {r["roster_id"]: round(score(r), 2) for r in weeks[week]}
+            games += [_bracket_game(year, week, g, fmt, franchise_of, points) for g in listed]
     return games
+
+
+def _winner(home, home_points, away, away_points):
+    return home if home_points > away_points else away if away_points > home_points else None
+
+
+def _bracket_game(year, week, g, fmt, franchise_of, points):
+    for r in (g.a, g.b):
+        if r not in points:
+            raise SleeperError(f"{year} week {week}: {BRACKET_GAMES} names roster {r}, which Sleeper has no score for")
+    home, away = franchise_of(g.a), franchise_of(g.b)
+    winner = _winner(home, points[g.a], away, points[g.b])
+    advanced = None
+    if winner is None and not fmt.brackets[g.bracket].series:
+        if g.advanced not in (g.a, g.b):
+            raise SleeperError(f"{year} week {week}: rosters {g.a} and {g.b} tied in {TITLES[g.bracket]}, so "
+                               f"the higher seed went on: name its roster under advanced in {BRACKET_GAMES}")
+        advanced = franchise_of(g.advanced)
+    elif g.advanced is not None:
+        raise SleeperError(f"{year} week {week}: {BRACKET_GAMES} names who advanced from rosters {g.a} and "
+                           f"{g.b}, but their game wasn't a tied knockout game")
+    return Game(year, week, "bracket", g.bracket, g.round, "final", home, points[g.a], away, points[g.b],
+                winner, advanced)
+
+
+def check_bracket_game(year, week, g, fmt):
+    """Fails a hand-kept game its bracket doesn't play that week, or in another round."""
+    bracket = fmt.brackets.get(g.bracket)
+    played = bracket.weeks if bracket else ()
+    where = f"{year} week {week}: {BRACKET_GAMES} puts rosters {g.a} and {g.b} in {TITLES[g.bracket]}"
+    if week not in played:
+        raise SleeperError(f"{where}, which data/formats.yaml plays in weeks {', '.join(map(str, played)) or 'none'}")
+    if g.round != bracket.round_in(week):
+        raise SleeperError(f"{where} round {g.round}, but that week is its round {bracket.round_in(week)}")
+
+
+def check_bracket_week(year, week, listed, fmt):
+    """Fails a final bracket week without exactly the games the format gives it."""
+    for name, bracket in fmt.brackets.items():
+        if week not in bracket.weeks:
+            continue
+        n, expected = sum(g.bracket == name for g in listed), bracket.games_in(week)
+        if n != expected:
+            raise SleeperError(f"{year} week {week}: {TITLES[name]} has {expected} game(s) that week "
+                               f"(data/formats.yaml), but {BRACKET_GAMES} lists {n}")
 
 
 def upcoming(year, league, weeks, fmt, franchise_of):
@@ -183,37 +208,38 @@ def still_in(games, fmt):
     return {f: b for f, b in member.items() if f not in out}
 
 
-def round_of(bracket, week):
-    """A bracket's round in one of its weeks: a series is all round 1."""
-    return 1 if bracket.series else week - bracket.first_week + 1
-
-
-def upcoming_brackets(year, league, weeks, fmt, franchise_of, assigned, games):
+def upcoming_brackets(year, league, weeks, fmt, franchise_of, bracket_games, games):
     """upcoming_bracket_pairings rows (season, week, home, away, bracket,
-    round): the pairings Sleeper has made in bracket weeks not yet final, never
-    games, and their scores never kept. Each takes its bracket and round from
-    the hand-kept assignment when it already has a row (filler is left out).
-    Until then, a pairing with a franchise still in a bracket (games: the
+    round): the bracket games still to play, never games yet, and their scores
+    never kept. They are the hand-kept ones, once a bracket has its rows for
+    the week. Until then they are read off Sleeper's own pairings, the best
+    guess there is: a pairing with a franchise still in a bracket (games: the
     season's final games) is that bracket's game, if it plays that week. The
     rest, before either franchise has played a bracket game, stay None: only
     the seeds can place them, and the seeding module owns those (ADR 0005)."""
-    bracket_weeks = {w for b in fmt.brackets.values() for w in b.weeks}
     final = final_weeks(league, weeks)
     alive = still_in([g for g in games if g.season == year], fmt)
     rows = []
     for week in sorted(weeks):
-        if week not in bracket_weeks or week in final:
+        playing = {name for name, b in fmt.brackets.items() if week in b.weeks}
+        if not playing or week in final:
             continue
+        listed = bracket_games.get(week, [])
+        rows += [(year, week, franchise_of(g.a), franchise_of(g.b), g.bracket, g.round) for g in listed]
+        unlisted = playing - {g.bracket for g in listed}
+        if not unlisted:
+            continue
+        placed = {r for g in listed for r in (g.a, g.b)}
         for a, _pa, b, _pb in pairings(weeks[week]):
+            if a in placed or b in placed:
+                continue
             home, away = franchise_of(a), franchise_of(b)
-            bracket, rnd, _advanced = assigned.get((week, frozenset((a, b))), Assignment(None, None))
-            if bracket is None:
-                found = {alive[f] for f in (home, away) if f in alive}
-                found = found.pop() if len(found) == 1 else None
-                if found and week in fmt.brackets[found].weeks:
-                    bracket, rnd = found, round_of(fmt.brackets[found], week)
-            if bracket != "filler":
-                rows.append((year, week, home, away, bracket, rnd))
+            found = {alive[f] for f in (home, away) if f in alive}
+            found = found.pop() if len(found) == 1 else None
+            if found in playing - unlisted:
+                continue
+            bracket = found if found in unlisted else None
+            rows.append((year, week, home, away, bracket, fmt.brackets[bracket].round_in(week) if bracket else None))
     return rows
 
 
@@ -231,7 +257,8 @@ def calendar(sleeper_dir, year):
 def coverage(year, games, team_count):
     """coverage rows for the season's final weeks. Sleeper keeps every game,
     so each is complete: a regular-season week has a game for every pair of
-    franchises, a bracket week the games its assignment gives it."""
+    franchises, a bracket week exactly the games its format gives it
+    (season_games checks)."""
     counts = defaultdict(int)
     for g in games:
         if g.season == year:

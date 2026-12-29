@@ -73,8 +73,8 @@ create table reported_season_lines (
     final_placing integer,
     primary key (franchise_id, season)
 );
--- A head-to-head pairing that counts in the league's results. Platform filler
--- pairings are never written. Only final games count.
+-- A head-to-head pairing that counts in the league's results. Pairings the
+-- platform invented are never written. Only final games count.
 create table games (
     id integer primary key,
     season integer not null references seasons(year),
@@ -295,12 +295,12 @@ create table upcoming_games (
     home_franchise_id integer not null references franchises(id),
     away_franchise_id integer not null references franchises(id)
 );
--- Sleeper era only. Pairings Sleeper has made in bracket weeks not yet final,
--- with their bracket and round: from data/sleeper_brackets.csv where it has a
--- row (filler is left out), else from the bracket games already played (a
--- franchise still in a bracket plays its next round). Null only before either
--- franchise has played a bracket game, which the seeds alone can place (the
--- seeding module, ADR 0005). Never games, never scores.
+-- Sleeper era only. The bracket games of weeks not yet final, with their
+-- bracket and round: from data/sleeper_brackets.csv once it lists that
+-- bracket's week, else from Sleeper's own pairings, placed by the bracket games
+-- already played (a franchise still in a bracket plays its next round). Null
+-- only before either franchise has played a bracket game, which the seeds alone
+-- can place (the seeding module, ADR 0005). Never games, never scores.
 create table upcoming_bracket_pairings (
     season integer not null references seasons(year),
     week integer not null,
@@ -476,11 +476,11 @@ def build(data, out, today=None):
         except bracketlib.BracketError as e:
             raise BuildError(str(e)) from e
     try:
-        assigned = sleeperlib.read_assignments(read_optional_csv(data / "sleeper_brackets.csv"))
+        bracket_games = sleeperlib.read_bracket_games(read_optional_csv(data / "sleeper_brackets.csv"))
         for year, (lg, _rosters) in sorted(sleeper.items()):
             games += sleeperlib.season_games(year, lg, sleeperlib.read_weeks(data / "sleeper", year),
                                              formats[year], registry.roster,
-                                             assigned.get(year, {}))
+                                             bracket_games.get(year, {}))
     except sleeperlib.SleeperError as e:
         raise BuildError(str(e)) from e
     check_one_game_a_week(games)
@@ -525,7 +525,7 @@ def build(data, out, today=None):
         calendar.append(sleeperlib.calendar(data / "sleeper", year))
         upcoming_brackets += sleeperlib.upcoming_brackets(
             year, lg, sleeperlib.read_weeks(data / "sleeper", year), formats[year], registry.roster,
-            assigned.get(year, {}), games)
+            bracket_games.get(year, {}), games)
         upcoming += sleeperlib.upcoming(year, lg, sleeperlib.read_weeks(data / "sleeper", year),
                                         formats[year], registry.roster)
         winners += sleeperlib.crowns(year, games, formats[year])

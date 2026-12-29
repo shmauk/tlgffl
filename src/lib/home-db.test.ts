@@ -151,7 +151,7 @@ describe('the brackets, week 6 final and week 7 being played', () => {
     expect(data).not.toHaveProperty('lastWeek');
   });
 
-  // The Playoffs final, week 7, is being played; filler is left out.
+  // The Playoffs final, week 7, is being played; Sleeper's other pairings are left out.
   test('each bracket’s columns name its rounds from the format, not the rounds played so far', () => {
     expect(data.brackets).toEqual([
       {

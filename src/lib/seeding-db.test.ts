@@ -39,6 +39,20 @@ describe('2025, the first Sleeper season', () => {
   });
 });
 
+describe('2026', () => {
+  test('its four-way tie at 5-9 is settled on Breakdown alone: AT Football Team is seed 9', () => {
+    // AT Football Team (15), The Dirty Birds (7), The Puffins (3) and The Hatters (12). The Dirty
+    // Birds beat AT Football Team, but the tie didn't start with two clubs (ruled in 2026).
+    const picture = seasonPicture(db, 2026)!;
+    const mediocre = picture.places.filter((p) => p.bracket === 'mediocre_bowl').map((p) => `${p.seed}:${p.franchise}`);
+    expect(mediocre).toEqual(['8:17', '9:15']);
+  });
+
+  test('its seeds match the brackets as far as they have been played', () => {
+    expect(seedProblems(db, 2026)).toEqual([]);
+  });
+});
+
 test('NFL.com-era seasons are not seeded by anyone: their seeds are as reported', () => {
   expect(seasonPicture(db, 2024)).toBeNull();
 });

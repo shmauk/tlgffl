@@ -23,7 +23,8 @@ x-rules-tiebreaks: &rules-tiebreaks >-
   Win %, a tie counting half. Two franchises: head-to-head, then divisional
   record if they share a division, then Breakdown, then scissors-paper-rock.
   Three or more: divisional record if all share a division, then Breakdown,
-  then scissors-paper-rock. The Shit Bowl uses the reverse. A tied bracket
+  then scissors-paper-rock; once they are down to two, those two stay on these
+  steps and don't go back to head-to-head (ruled in 2026). The Shit Bowl uses the reverse. A tied bracket
   game: the higher seed advances (in the Shit Bowl, the lower franchise stays
   in).
 

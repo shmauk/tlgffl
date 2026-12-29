@@ -78,9 +78,9 @@ describe('seeding', () => {
     expect(at(byBreakdown, 2)).toBe('playoffs:1');
   });
 
-  test('three clubs in a division: divisional record; once one is out in front, the other two start again', () => {
+  test('three clubs in a division: divisional record; the two left over are a new tie for the wildcard', () => {
     // 1, 2 and 3 are all 2-1. Divisional records: 3 1-0, 1 2-1, 2 1-1, so 3 wins the division. Then
-    // 1 and 2 are two clubs again, and 2 beat 1 head-to-head, so 2 takes the wildcard.
+    // 1 and 2 are tied for something else, the wildcard, and 2 beat 1 head-to-head, so 2 takes it.
     const input = league([
       [2, 1], [1, 4], [1, 4], [3, 2], [2, 0], [3, 0], [0, 3],
       [5, 0], [5, 0], [5, 0], [6, 0], [0, 6], [0, 7], [0, 8], [0, 8],
@@ -99,9 +99,9 @@ describe('seeding', () => {
     expect(at(apart, 1)).toBe('playoffs:1');
   });
 
-  test('three or more clubs from different divisions: Breakdown, then the last two start again', () => {
-    // 2, 6 and 7 are 1-1 in the wildcard race. Breakdown puts 7 first; then 2 and 6 are two clubs
-    // again, and 6 beat 2, though 2's Breakdown is better.
+  test('three or more clubs from different divisions: Breakdown; two left for another bracket are a new tie', () => {
+    // 2, 6 and 7 are 1-1 in the wildcard race. Breakdown puts 7 first, for the last
+    // Playoffs place. 2 and 6 are then a new tie, to seed the Mediocre Bowl, and 6 beat 2, though 2's Breakdown is better.
     const input = league(
       [[1, 0], [1, 0], [5, 0], [5, 0], [6, 2], [0, 6], [2, 0], [7, 0], [0, 7]],
       { breakdown: { 2: 0.8, 6: 0.2, 7: 0.9 } },
@@ -109,6 +109,20 @@ describe('seeding', () => {
     expect(at(input, 7)).toBe('playoffs:3');
     expect(at(input, 6)).toBe('mediocre_bowl:4');
     expect(at(input, 2)).toBe('mediocre_bowl:5');
+  });
+
+  test('a tie of three or more that comes down to two stays on Breakdown, whoever beat whom', () => {
+    // 2, 3 and 6 are all 1-1, for one Mediocre Bowl place and two Shit Bowl wildcards. Breakdown sends
+    // 3 down first. 6 beat 2, but 2 has the better Breakdown, so 6 goes down too and 2 stays up.
+    const input = league(
+      [[1, 0], [1, 0], [5, 0], [5, 0], [0, 4], [0, 4], [0, 8], [0, 8], [7, 0], [7, 0],
+        [6, 2], [0, 6], [2, 0], [3, 0], [0, 3]],
+      { breakdown: { 2: 0.6, 3: 0.1, 6: 0.4, 4: 0.2, 8: 0.1 }, brackets: { playoffs: 3, mediocre_bowl: 1, shit_bowl: 4 } },
+    );
+    expect(at(input, 7)).toBe('playoffs:3');
+    expect(at(input, 2)).toBe('mediocre_bowl:4');
+    expect(at(input, 3)).toBe('shit_bowl:3');
+    expect(at(input, 6)).toBe('shit_bowl:4');
   });
 
   test('the Shit Bowl turns every tiebreak round: the worse value takes the worse seed', () => {
@@ -340,6 +354,23 @@ describe('the seed check', () => {
     expect(checkSeeds(picture, wrong).join('\n')).toMatch(/Shit Bowl round 2/);
   });
 
+  test('passes a bracket still being played, its bye franchise yet to play', () => {
+    expect(checkSeeds(picture, played.filter((g) => g.round === 1))).toEqual([]);
+  });
+
+  test('fails a bye franchise missing from the second round', () => {
+    const wrong = [played[0], game('playoffs', 2, 5, 6, 5), ...played.slice(2)];
+    expect(checkSeeds(picture, wrong).join('\n')).toMatch(/Playoffs: the seeds put 1, 5, 6 in it/);
+  });
+
+  test('fails a final between franchises that did not both go on', () => {
+    // Four seeds, 1 v 4 and 2 v 3; 1 and 2 won, but 1 v 3 is recorded as the final.
+    const four = [1, 2, 3, 4].map((f) => ({ franchise: f, bracket: 'playoffs' as const, seed: f, shared: false, level: [] }));
+    const semis = [game('playoffs', 1, 1, 4, 1), game('playoffs', 1, 2, 3, 2)];
+    expect(checkSeeds(four, [...semis, game('playoffs', 2, 1, 2, 1)])).toEqual([]);
+    expect(checkSeeds(four, [...semis, game('playoffs', 2, 1, 3, 1)]).join('\n')).toMatch(/Playoffs round 2/);
+  });
+
   test('fails a franchise playing in a bracket its seed does not give it', () => {
     const wrong = [...played.slice(0, 4), game('mediocre_bowl', 1, 2, 7, 2)];
     expect(checkSeeds(picture, wrong).join('\n')).toMatch(/Mediocre Bowl/);
@@ -390,7 +421,7 @@ describe('placing a bracket’s opening-week pairings by seed', () => {
     ]);
   });
 
-  test('a pairing across brackets, or outside a bracket’s opening week, is filler and left out', () => {
+  test('a pairing across brackets, or outside a bracket’s opening week, isn’t a game and is left out', () => {
     expect(placeOpeningPairings([unplaced(15, 4, 6), unplaced(16, 2, 3), unplaced(15, 4, 2)], places, openings)).toEqual([]);
   });
 

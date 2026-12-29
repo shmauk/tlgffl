@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const DIST = 'dist';
@@ -54,7 +54,9 @@ test('static pages ship no client-side JS: only the islands, Statsguru and the c
     for (const m of js.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|new URL\(\s*)[`"']([^`"']+\.js)[`"']/g))
       queue.push(new URL(m[1], `http://x${src}`).pathname);
   }
-  for (const js of files.filter((f) => /\.m?js$/.test(f))) {
+  // Astro bundles the predictor's scripts even when, out of the regular season, it has no page.
+  const unused = (f) => islands.length === 1 && /^predictor[.-]/.test(basename(f));
+  for (const js of files.filter((f) => /\.m?js$/.test(f) && !unused(f))) {
     assert.ok(reached.has(js.slice(DIST.length)), `${js} belongs to an island`);
   }
 });
