@@ -116,3 +116,21 @@ test('the stylesheet follows the OS into dark mode and stacks labels on narrow s
   // The minifier may rewrite (max-width: 720px) as (width<=720px).
   assert.match(css, /\((?:max-width:\s*|width\s*<=\s*)\d+px\)\s*\{[^@]*?\.row\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)[;}]/);
 });
+
+// Franchise badges (#52): every page's shell badges each franchise's links
+// with its emoji; one without a badge keeps the stylesheet's faded dot.
+test("every page badges each franchise's links with its emoji", () => {
+  const withBadge = db.prepare('select id, emoji from franchises where emoji is not null').all();
+  assert.ok(withBadge.length > 0);
+  const without = db.prepare('select id from franchises where emoji is null').all();
+  for (const page of pages) {
+    const html = readFileSync(page, 'utf8');
+    for (const { id, emoji } of withBadge) {
+      assert.ok(html.includes(`a.fr[href="/franchises/${id}/"]::before{content:"${emoji}"`), `${page} franchise ${id}`);
+    }
+    for (const { id } of without) assert.ok(!html.includes(`a.fr[href="/franchises/${id}/"]`), `${page} franchise ${id}`);
+  }
+  const css = readdirSync(join(DIST, '_astro')).filter((f) => f.endsWith('.css'))
+    .map((f) => readFileSync(join(DIST, '_astro', f), 'utf8')).join('');
+  assert.match(css, /a\.fr:before\{content:"·"/);
+});

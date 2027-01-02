@@ -35,13 +35,15 @@ SCHEMA = """
 -- name is the latest team name the franchise played under, Sleeper's
 -- included. filed_name is the name the hand-kept tables and the golden test
 -- know it by (recordbook/franchises.py), which a rename doesn't change.
+-- emoji is its badge from data/emoji.csv (#52), or null for none.
 create table franchises (
     id integer primary key,
     name text not null,
     active integer not null,
     first_season integer,
     last_season integer,
-    filed_name text not null
+    filed_name text not null,
+    emoji text
 );
 create table seasons (
     year integer primary key,
@@ -507,6 +509,8 @@ def build(data, out, today=None):
                   for fid in registry.ids]
     shown = {fid: registry.franchise_name(fid) for fid in registry.ids}
     by_name = {name: registry.named(name) for name in registry.names}
+    badges = {by_name[r["franchise"]]: r["emoji"]
+              for r in read_optional_csv(data / "emoji.csv") if r["emoji"]}
     format_rows, bracket_rows = season_format_rows(formats)
     hand_kept = {b: read_optional_csv(data / table) for b, (table, _) in bracketlib.HAND_KEPT.items()}
     try:
@@ -576,8 +580,8 @@ def build(data, out, today=None):
         con.executescript(SCHEMA)
         con.executemany("insert into seasons values (?, ?, ?, ?)",
                         [(year, era, count, int(year in done)) for year, era, count in sorted(seasons)])
-        con.executemany("insert into franchises values (?, ?, ?, ?, ?, ?)",
-                        [(fid, shown[fid], active, first, last, name)
+        con.executemany("insert into franchises values (?, ?, ?, ?, ?, ?, ?)",
+                        [(fid, shown[fid], active, first, last, name, badges.get(fid))
                          for fid, name, active, first, last in franchises])
         con.executemany("insert into team_names values (?, ?, ?)",
                         [(f, y, n) for (f, y), n in sorted(team_names.items())])
